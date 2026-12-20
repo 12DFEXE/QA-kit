@@ -11,6 +11,9 @@ Thumbs.db
 !.vscode/extensions.json
 *.swp
 
+# --- Reportes de ejecución (todos los stacks) ---
+reports/
+
 # --- Node ---
 node_modules/
 npm-debug.log*

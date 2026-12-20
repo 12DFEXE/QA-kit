@@ -1,9 +1,24 @@
 # python-pytest
 
-Plantilla de automatización en Python con pytest.
+Plantilla de automatización en Python con pytest: capa **API** (requests) y capa **E2E** (pytest-playwright).
 
-- Capas: API (cliente HTTP) y E2E (navegador), según lo que fije la Test Strategy.
-- Cada test se marca con su ID `@US<n>-S<nn>` (por ejemplo, como marker de pytest).
-- Credenciales y URLs por variables de entorno, nunca en el repo.
+**Requisitos:** Python 3.11+ y [uv](https://docs.astral.sh/uv/).
 
-Estado: pendiente.
+```bash
+uv sync                                  # crea .venv e instala dependencias
+uv run playwright install chromium       # una vez
+uv run pytest                            # toda la suite
+uv run pytest -m api                     # solo capa API
+uv run pytest --scenario US1-S03         # un escenario por ID (varios: US1-S01,US1-S03)
+uv run pytest --scenario=@US1-S03        # con @ usar "=" (pytest toma "@x" suelto como archivo)
+```
+
+**Estructura:** `qakit/config.py` (variables de entorno), `qakit/api` (clientes de API), `qakit/pages` (page objects), `tests/conftest.py` (fixtures y filtro `--scenario`), `tests/api` y `tests/e2e`.
+
+**Nuevo test:** `pytestmark = pytest.mark.api` en el módulo y `@pytest.mark.scenario("US<n>-S<nn>")` en cada test.
+
+**Configuración:** `UI_BASE_URL`, `API_BASE_URL` y `HEADLESS=false`. Los secretos van en variables de entorno, nunca en el repo.
+
+**Reportes:** `reports/junit.xml`. Cada caso lleva `<property name="scenario" value="US<n>-S<nn>"/>`, que lee `sdd verify`.
+
+Estado: funcional. Ejemplos contra una demo pública.

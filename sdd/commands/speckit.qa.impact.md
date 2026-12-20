@@ -1,0 +1,34 @@
+---
+description: "Analizar el impacto de la historia y escribir la Test Strategy con la Matriz de escenarios (ID y capa única)"
+---
+
+# QA · Impacto y Test Strategy
+
+## Entrada del usuario
+
+```text
+$ARGUMENTS
+```
+
+Tené en cuenta la entrada del usuario (si no está vacía): puede acotar el alcance, marcar riesgos o pedir una capa en particular.
+
+## Pasos
+
+1. **Ubicar la feature.** Desde la raíz del repo ejecutá el script de rutas de Spec Kit que exista en el proyecto: `.specify/scripts/powershell/check-prerequisites.ps1 -Json -PathsOnly` o `.specify/scripts/bash/check-prerequisites.sh --json --paths-only` y leé `FEATURE_DIR` y `FEATURE_SPEC` del JSON. Definí `QA_DIR = FEATURE_DIR/qa`. Si `FEATURE_SPEC` no existe, detenete y pedí correr primero `__SPECKIT_COMMAND_SPECIFY__`.
+2. **Leer contexto.** Leé `spec.md` completo; si existen, también `plan.md`, `data-model.md` y `contracts/`. Mirá el código del repo solo donde haga falta para entender qué módulos toca el cambio.
+3. **Analizar impacto.** Listá áreas afectadas, qué cambia en cada una y su riesgo (Alto/Medio/Bajo). El riesgo sube si hay dinero, datos personales, permisos, integraciones externas o flujos muy usados. Anotá la regresión a revisar y lo que queda fuera de alcance.
+4. **Armar la Matriz de escenarios.** Por cada historia de usuario `User Story <n>` y cada criterio de aceptación o requisito `FR-###`, definí uno o más escenarios con comportamiento observable.
+   - **ID:** `US<n>-S<nn>`, donde `<n>` es el número de la User Story de `spec.md` y `<nn>` es correlativo de dos dígitos (`S01`, `S02`…). Un ID nunca se reutiliza.
+   - **Capa (una sola):** la capa más baja donde el comportamiento se puede observar y fallar por la razón correcta:
+     - `unit` → reglas, cálculos y validaciones sin I/O.
+     - `api` → contratos, códigos de estado, permisos, persistencia vista desde la API.
+     - `e2e` → recorridos del usuario que dependen de la UI integrada. Usar con moderación.
+   - Un mismo comportamiento **no** se repite en dos capas. Si parece necesario, son dos escenarios distintos con dos IDs y dos comportamientos distintos.
+   - **Requisitos:** los `FR-###` que cubre. Todo `FR-###` de `spec.md` debe quedar cubierto por al menos un escenario.
+5. **Escribir** `QA_DIR/strategy.md` usando la plantilla `.specify/extensions/qa/templates/strategy-template.md`. Conservá exactamente las columnas de la Matriz (`ID | Escenario | Capa | Requisitos | Prioridad`): la lee el validador. Si `strategy.md` ya existe, actualizalo sin cambiar IDs existentes; los escenarios nuevos toman el siguiente número libre.
+6. **Informar** en la respuesta: ruta del archivo, cantidad de escenarios por capa, riesgos altos y preguntas abiertas para el equipo. Próximo paso sugerido: `__SPECKIT_COMMAND_QA_BDD__`.
+
+## Reglas
+
+- No escribas credenciales, tokens ni datos personales reales en ningún archivo.
+- No inventes requisitos: si algo no está en `spec.md`, va como pregunta abierta o supuesto.

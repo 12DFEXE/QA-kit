@@ -1,0 +1,54 @@
+schema_version: "1.0"
+
+extension:
+  id: qa
+  name: "QA Kit: impact, bdd, gate, verify"
+  version: "0.1.0"
+  description: "Etapas de QA para Spec-Driven Development: Test Strategy con una capa por escenario, escenarios BDD con ID @US<n>-S<nn>, gate antes de implementar y verificación contra tests y resultados."
+  author: qa-kit
+  license: MIT
+
+requires:
+  speckit_version: ">=0.9.0"
+
+provides:
+  commands:
+    - name: speckit.qa.impact
+      file: commands/speckit.qa.impact.md
+      description: "Analizar el impacto de la historia y escribir la Test Strategy con la Matriz de escenarios (ID y capa única)"
+    - name: speckit.qa.bdd
+      file: commands/speckit.qa.bdd.md
+      description: "Escribir los escenarios Gherkin de la Matriz, cada uno con su ID @US<n>-S<nn>, su capa y sus requisitos"
+    - name: speckit.qa.gate
+      file: commands/speckit.qa.gate.md
+      description: "Validar que la historia está lista para implementar (IDs, capas, cobertura de requisitos, estrategia completa)"
+    - name: speckit.qa.verify
+      file: commands/speckit.qa.verify.md
+      description: "Cruzar cada escenario con el código de tests y los resultados de ejecución y reportar su estado"
+
+hooks:
+  after_specify:
+    command: speckit.qa.impact
+    optional: true
+    prompt: "¿Analizar impacto y armar la Test Strategy de QA?"
+    description: "Test Strategy de QA después de la especificación"
+  after_plan:
+    command: speckit.qa.bdd
+    optional: true
+    prompt: "¿Escribir los escenarios BDD de QA?"
+    description: "Escenarios BDD después del plan"
+  before_implement:
+    command: speckit.qa.gate
+    optional: false
+    description: "Gate de QA: no se implementa una historia sin escenarios válidos"
+  after_implement:
+    command: speckit.qa.verify
+    optional: true
+    prompt: "¿Verificar escenarios contra tests y resultados?"
+    description: "Verificación de QA después de implementar"
+
+tags:
+  - "qa"
+  - "testing"
+  - "bdd"
+  - "test-strategy"

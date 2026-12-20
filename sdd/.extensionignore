@@ -1,0 +1,5 @@
+# No se copian al proyecto al instalar la extensión
+tests/
+examples/
+__pycache__/
+*.pyc

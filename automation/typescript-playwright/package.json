@@ -1,0 +1,19 @@
+{
+  "name": "qa-kit-typescript-playwright",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plantilla de automatización QA: TypeScript + Playwright (API y E2E).",
+  "scripts": {
+    "setup": "playwright install chromium",
+    "test": "playwright test",
+    "test:api": "playwright test --project=api",
+    "test:e2e": "playwright test --project=e2e",
+    "test:id": "playwright test --grep",
+    "report": "playwright show-report reports/html"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

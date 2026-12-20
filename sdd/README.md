@@ -1,10 +1,49 @@
 # sdd — Extensión de QA para GitHub Spec Kit
 
-Suma etapas de QA al flujo de Spec-Driven Development de GitHub Spec Kit:
+Suma 4 etapas de QA al flujo de Spec-Driven Development (`specify` → `plan` → `tasks` → `implement`).
+Todo lo que genera queda en `specs/<feature>/qa/`.
 
-- **impact**: qué cambia la historia y qué riesgos trae.
-- **bdd**: escenarios Gherkin, cada uno con su ID `@US<n>-S<nn>` y su capa (unit, API o E2E).
-- **gate**: criterios para dejar pasar la historia a implementación o release.
-- **verify**: comprobar que cada escenario quedó cubierto y probado en su capa.
+| Comando | Cuándo (hook) | Qué produce |
+|---|---|---|
+| `/speckit-qa-impact` | después de `specify` (opcional) | `qa/strategy.md`: impacto, enfoque por capa y **Matriz de escenarios** (ID + capa única + requisitos) |
+| `/speckit-qa-bdd` | después de `plan` (opcional) | `qa/features/US<n>-*.feature` con `@US<n>-S<nn> @<capa> @FR-###` |
+| `/speckit-qa-gate` | antes de `implement` (**obligatorio**) | `qa/gate.md`: APROBADO o BLOQUEADO |
+| `/speckit-qa-verify` | después de `implement` (opcional) | `qa/verify.md`: estado de cada escenario según tests y resultados |
 
-Estado: pendiente.
+## Instalación en un proyecto Spec Kit
+
+```bash
+specify extension add --dev <ruta-al-kit>/sdd
+specify extension list          # debe mostrar "QA Kit" con 4 comandos y 4 hooks
+```
+
+Requiere Python 3.10+ (el mismo que usa Spec Kit). Para quitarla: `specify extension remove qa`.
+
+## Validador determinístico (`scripts/qa_check.py`)
+
+Sin dependencias. Lo usan `bdd`, `gate` y `verify`, y también se puede usar solo o en CI:
+
+```bash
+# Reglas del kit: 1 ID único y 1 capa por escenario, coherentes con la Test Strategy, y todo FR-### cubierto
+python scripts/qa_check.py lint --qa-dir specs/001-x/qa --spec specs/001-x/spec.md
+
+# Estado por escenario: dónde está automatizado y qué resultado tuvo (JUnit XML o TRX)
+python scripts/qa_check.py verify --qa-dir specs/001-x/qa --tests tests/ --results reports/junit.xml --strict
+```
+
+Códigos de salida: `0` OK · `1` errores (o, en `verify`, fallas; con `--strict` también sin automatizar o sin resultado) · `2` rutas inexistentes.
+`--json` para integrarlo con otras herramientas y `--out archivo.md` para guardar el resultado.
+
+## Ejemplo
+
+[examples/001-demo](examples/001-demo) es una historia completa (spec + strategy + features) con los mismos escenarios que las plantillas de [automation/](../automation/). Para probar:
+
+```bash
+python scripts/qa_check.py lint --qa-dir examples/001-demo/qa --spec examples/001-demo/spec.md
+python scripts/qa_check.py verify --qa-dir examples/001-demo/qa \
+  --tests ../automation/typescript-playwright/tests --results ../automation/typescript-playwright/reports/junit.xml
+```
+
+Tests del validador: `python -m unittest discover -s sdd/tests` (desde la raíz del kit).
+
+Estado: funcional.

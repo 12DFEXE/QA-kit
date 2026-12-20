@@ -1,10 +1,22 @@
 # java-restassured-selenium
 
-Plantilla de automatización en Java.
+Plantilla de automatización en Java 21+ con JUnit: capa **API** (REST Assured 7) y capa **E2E** (Selenium WebDriver).
 
-- Capas: API con REST Assured y E2E con Selenium WebDriver.
-- Build con Maven o Gradle (a definir).
-- Cada test se marca con su ID `@US<n>-S<nn>` (por ejemplo, como Tag de JUnit).
-- Credenciales y URLs por variables de entorno, nunca en el repo.
+**Requisitos:** JDK 21+ y Chrome. No hace falta instalar Maven: el wrapper (`mvnw`) lo descarga solo. Selenium Manager resuelve el driver de Chrome.
 
-Estado: pendiente.
+```bash
+./mvnw test                     # toda la suite   (Windows: .\mvnw.cmd test)
+./mvnw test -Dgroups=api        # solo capa API
+./mvnw test -Dgroups=US1-S03    # un escenario por ID
+./mvnw test -Dgroups="api & !US1-S02"   # expresiones de tags de JUnit
+```
+
+**Estructura:** `src/test/java/qakit/` → `config` (variables de entorno), `api` (clientes REST Assured), `pages` (page objects), `support` (base E2E con WebDriver), `tests/api` y `tests/e2e`.
+
+**Nuevo test:** `@Tag("api")` en la clase, y en el método `@Tag("US<n>-S<nn>")` + `@DisplayName("@US<n>-S<nn> ...")`.
+
+**Configuración:** `UI_BASE_URL`, `API_BASE_URL` y `HEADLESS=false`. Los secretos van en variables de entorno, nunca en el repo.
+
+**Reportes:** `target/surefire-reports/TEST-*.xml` (XML JUnit). Surefire está configurado para usar el `@DisplayName`, así el ID aparece en el reporte y `sdd verify` lo puede leer.
+
+Estado: funcional. Ejemplos contra una demo pública.
