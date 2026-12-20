@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  QA_DIR: sdd/examples/001-demo/qa
+
+jobs:
+  scripts:
+    name: Scripts del kit (sdd, manual, onboarding)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests unitarios
+        run: |
+          python -m unittest discover -s sdd/tests
+          python -m unittest discover -s manual/tests
+          python -m unittest discover -s onboarding/tests
+      - name: Ejemplos válidos
+        run: |
+          python sdd/scripts/qa_check.py lint --qa-dir "$QA_DIR" --spec sdd/examples/001-demo/spec.md
+          python manual/scripts/qa_manual.py check manual/examples/US1-demo-de-posts-y-elementos
+
+  typescript-playwright:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: automation/typescript-playwright
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: automation/typescript-playwright/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - name: Verificar escenarios (sdd)
+        if: always()
+        working-directory: .
+        run: >
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict
+          --tests automation/typescript-playwright/tests
+          --results automation/typescript-playwright/reports/junit.xml
+
+  csharp-xunit-playwright:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: automation/csharp-xunit-playwright/QaKit.Tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet build
+      - run: pwsh bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
+      - run: dotnet test --no-build --logger "trx;LogFileName=results.trx" --results-directory ../reports
+      - name: Verificar escenarios (sdd)
+        if: always()
+        working-directory: .
+        run: >
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict
+          --tests automation/csharp-xunit-playwright/QaKit.Tests
+          --results automation/csharp-xunit-playwright/reports/results.trx
+
+  java-restassured-selenium:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: automation/java-restassured-selenium
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: ./mvnw -B test
+      - name: Verificar escenarios (sdd)
+        if: always()
+        working-directory: .
+        run: >
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict
+          --tests automation/java-restassured-selenium/src/test
+          --results automation/java-restassured-selenium/target/surefire-reports/TEST-*.xml
+
+  python-pytest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: automation/python-pytest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run playwright install --with-deps chromium
+      - run: uv run pytest
+      - name: Verificar escenarios (sdd)
+        if: always()
+        working-directory: .
+        run: >
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict
+          --tests automation/python-pytest/tests
+          --results automation/python-pytest/reports/junit.xml
