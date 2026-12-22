@@ -13,7 +13,7 @@ specify → review → clarify → impact → plan → bdd → tasks → tasks Q
 | 3 | Diseño de casos | `/speckit-qa-bdd` | después de `plan` (opcional) | `qa/features/US<n>-*.feature` con `@US<n>-S<nn> @<capa> @FR-###` |
 | 4 | Tareas de automatización | `/speckit-qa-tasks` | después de `tasks` (opcional) | Una tarea por escenario al final de `tasks.md`, sin duplicar |
 | 5 | Gate | `/speckit-qa-gate` | antes de `implement` (**obligatorio**) | `qa/gate.md`: APROBADO o BLOQUEADO |
-| 6 | Verificación | `/speckit-qa-verify` | después de `implement` (opcional) | `qa/verify.md`: estado de cada escenario según tests y resultados |
+| 6 | Verificación | `/speckit-qa-verify` | después de `implement` (opcional) | `qa/verify.md`: estado de cada escenario según tests, resultados y ejecución manual · `qa/trace.md`: requisito → escenarios → estado |
 | 7 | Cierre | `/speckit-qa-report` | a demanda | `qa/report.md`: APTO, APTO CON RIESGOS o NO APTO, con motivos y criterios de salida |
 
 El veredicto de `report` usa la misma regla que [manual/](../manual/): **NO APTO** si hay un bug Crítico o Alto abierto o falla un escenario de prioridad Alta; **APTO CON RIESGOS** ante cualquier otra falla, escenario sin ejecutar o bug abierto; **APTO** si todo pasa.
@@ -38,6 +38,12 @@ python scripts/qa_check.py lint --qa-dir specs/001-x/qa --spec specs/001-x/spec.
 # Estado por escenario: dónde está automatizado y qué resultado tuvo (JUnit XML o TRX)
 python scripts/qa_check.py verify --qa-dir specs/001-x/qa --tests tests/ --results reports/junit.xml --strict
 
+# Sumar la ejecución manual registrada en manual/ (vale si no hay resultado automático o el test se omitió)
+python scripts/qa_check.py verify --qa-dir specs/001-x/qa --results reports/junit.xml --manual ../manual/historias/US1-x
+
+# Matriz de trazabilidad por requisito: sale 1 si algún requisito falla o no tiene escenarios (--strict: también sin verificar)
+python scripts/qa_check.py trace --qa-dir specs/001-x/qa --spec specs/001-x/spec.md --results reports/junit.xml --manual ../manual/historias/US1-x --out specs/001-x/qa/trace.md
+
 # Hallazgos de testabilidad de la spec (R001–R006): informativo, siempre sale 0
 python scripts/qa_check.py review --spec specs/001-x/spec.md
 
@@ -45,7 +51,8 @@ python scripts/qa_check.py review --spec specs/001-x/spec.md
 python scripts/qa_check.py tasks --qa-dir specs/001-x/qa --tasks-file specs/001-x/tasks.md --write
 
 # Veredicto de cierre: sale 1 si es NO APTO (con --strict, también si es APTO CON RIESGOS)
-python scripts/qa_check.py report --qa-dir specs/001-x/qa --tests tests/ --results reports/junit.xml --bugs bugs.md
+# Con --manual suma también la ejecución y los bugs (04-bugs.md) de esas carpetas
+python scripts/qa_check.py report --qa-dir specs/001-x/qa --tests tests/ --results reports/junit.xml --bugs bugs.md --manual ../manual/historias/US1-x
 ```
 
 Reglas de `lint` (todas son errores salvo las `W`):
@@ -62,12 +69,14 @@ Reglas de `lint` (todas son errores salvo las `W`):
 | E021 | Los `@FR-###` de los escenarios existen en spec.md |
 | E022 | Los requisitos de cada escenario coinciden con la columna Requisitos de la Matriz |
 
+Advertencias de `verify`: `W030`/`W032`/`W033` un ID en tests, resultados o ejecución manual que no existe como escenario; `W031` test en una carpeta de otra capa.
+
 Códigos de salida: `0` OK · `1` errores (o, en `verify`, fallas; con `--strict` también sin automatizar o sin resultado) · `2` rutas inexistentes.
 `--json` para integrarlo con otras herramientas y `--out archivo.md` para guardar el resultado.
 
 ## Ejemplo
 
-[examples/001-demo](examples/001-demo) es una historia completa (spec, revisión, strategy, features y reporte de cierre) con los mismos escenarios que las plantillas de [automation/](../automation/). Para probar:
+[examples/001-demo](examples/001-demo) es una historia completa (spec, revisión, strategy, features, trazabilidad y reporte de cierre) con los mismos escenarios que las plantillas de [automation/](../automation/). Para probar:
 
 ```bash
 python scripts/qa_check.py lint --qa-dir examples/001-demo/qa --spec examples/001-demo/spec.md

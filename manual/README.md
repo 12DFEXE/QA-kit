@@ -25,6 +25,7 @@ python scripts/qa_manual.py report historias/US12-login-con-2fa          # actua
 
 - `check` sale con código 1 si hay errores, así que también sirve en CI.
 - `report` sugiere un veredicto: **NO APTO** si hay un bug Crítico o Alto abierto, o un caso de prioridad Alta que falla o está bloqueado. **APTO CON RIESGOS** si queda algo fallado, bloqueado, sin ejecutar o con bugs abiertos. **APTO** en el resto de los casos. La decisión final la escribe QA en "Veredicto final".
+- **Con sdd:** `qa_check.py verify|trace|report --manual historias/US12-...` suma esta ejecución (y los bugs de `04-bugs.md`) al estado de los escenarios de la feature, cuando no hay resultado automático. Es la misma regla de veredicto: un test del kit verifica que las dos coincidan.
 - `historias/` se crea al lado de `scripts/`. Con `--root` se puede crear en otra carpeta, por ejemplo dentro del repo del proyecto.
 
 Ejemplo completo: [examples/US1-demo-de-posts-y-elementos](examples/US1-demo-de-posts-y-elementos).

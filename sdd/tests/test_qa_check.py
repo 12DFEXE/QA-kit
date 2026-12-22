@@ -336,5 +336,77 @@ class ReportTests(VerifyTests):
         self.assertEqual(qa_check.report(self.qa, [], [ok], [])["criterios_de_salida"], ["Altas en OK."])
 
 
+class ManualAndTraceTests(VerifyTests):
+    RUNS_HEADER = "| Fecha | ID | Resultado | Entorno | Evidencia | Bug | Notas |\n|---|---|---|---|---|---|---|\n"
+
+    def story(self, runs, bugs=None, name="US1-demo"):
+        folder = self.root / "manual" / name
+        folder.mkdir(parents=True)
+        (folder / "03-ejecucion.md").write_text(
+            self.RUNS_HEADER + "".join(f"| 2026-01-01 | {sid} | {res} | qa | - | | |\n" for sid, res in runs), encoding="utf-8")
+        if bugs is not None:
+            (folder / "04-bugs.md").write_text(
+                "| Bug | ID escenario | Título | Severidad | Estado | Enlace |\n|---|---|---|---|---|---|\n"
+                + "".join(f"| BUG-{n} | US1-S01 | t | {sev} | {est} | - |\n" for n, (sev, est) in enumerate(bugs, 1)),
+                encoding="utf-8")
+        return folder
+
+    def junit(self, cases):
+        body = "".join(f'<testcase name="@{sid} x">{extra}</testcase>' for sid, extra in cases)
+        return self.write("junit.xml", f"<testsuite>{body}</testsuite>")
+
+    def states(self, results, manual):
+        rows, _ = qa_check.verify(self.qa, [], results, manual)
+        return {r["id"]: (r["estado"], r["fuente"]) for r in rows}
+
+    def test_last_manual_run_counts_when_no_automated_result(self):
+        story = self.story([("US1-S02", "Falla"), ("US1-S02", "Pasa"), ("US1-S01", "No ejecutado")])
+        self.assertEqual(self.states([], [story]), {"US1-S01": ("SIN AUTOMATIZAR", "-"), "US1-S02": ("OK", "manual")})
+
+    def test_automated_result_wins_unless_skipped(self):
+        story = self.story([("US1-S01", "Pasa"), ("US1-S02", "Pasa")])
+        junit = self.junit([("US1-S01", "<failure/>"), ("US1-S02", "<skipped/>")])
+        self.assertEqual(self.states([junit], [story]), {"US1-S01": ("FALLA", "automático"), "US1-S02": ("OK", "manual")})
+
+    def test_blocked_and_folder_discovery(self):
+        self.story([("US1-S01", "Bloqueado")])
+        manual_root = self.root / "manual"  # carpeta con varias historias
+        self.assertEqual(self.states([], [manual_root])["US1-S01"], ("BLOQUEADO", "manual"))
+        args = ["verify", "--qa-dir", str(self.qa), "--manual", str(manual_root)]
+        self.assertEqual(qa_check.main(args), 0)
+        self.assertEqual(qa_check.main(args + ["--strict"]), 1)
+
+    def test_manual_run_of_unknown_scenario_warns(self):
+        story = self.story([("US9-S01", "Pasa")])
+        _, issues = qa_check.verify(self.qa, [], [], [story])
+        self.assertIn("W033", codes(issues))
+
+    def test_report_uses_manual_runs_and_bugs(self):
+        ok = self.story([("US1-S01", "Pasa"), ("US1-S02", "Pasa")], bugs=[("Alta", "Abierto")])
+        self.assertEqual(qa_check.report(self.qa, [], [], [], [ok])["veredicto_sugerido"], "NO APTO")
+        closed = self.story([("US1-S01", "Pasa"), ("US1-S02", "Pasa")], bugs=[("Alta", "Verificado")], name="US1-b")
+        self.assertEqual(qa_check.report(self.qa, [], [], [], [closed])["veredicto_sugerido"], "APTO")
+
+    def test_blocked_high_priority_is_not_apt(self):
+        story = self.story([("US1-S01", "Bloqueado"), ("US1-S02", "Pasa")])
+        self.assertEqual(qa_check.report(self.qa, [], [], [], [story])["veredicto_sugerido"], "NO APTO")
+
+    def test_trace_statuses(self):
+        self.spec.write_text(SPEC + "- **FR-003**: tres\n", encoding="utf-8")
+        junit = self.junit([("US1-S01", ""), ("US1-S02", "<failure/>")])
+        reqs, orphans, _ = qa_check.trace(self.qa, self.spec, [], [junit])
+        self.assertEqual({r["requisito"]: r["estado"] for r in reqs},
+                         {"FR-001": "VERIFICADO", "FR-002": "FALLA", "FR-003": "SIN ESCENARIOS"})
+        self.assertEqual(reqs[0]["descripcion"], "uno")
+        self.assertEqual(orphans, [])
+
+    def test_trace_cli_exit_codes(self):
+        base = ["trace", "--qa-dir", str(self.qa), "--spec", str(self.spec)]
+        self.assertEqual(qa_check.main(base), 0)                     # sin resultados: SIN VERIFICAR
+        self.assertEqual(qa_check.main(base + ["--strict"]), 1)
+        story = self.story([("US1-S01", "Pasa"), ("US1-S02", "Falla")])
+        self.assertEqual(qa_check.main(base + ["--manual", str(story)]), 1)  # FR-002 con falla
+
+
 if __name__ == "__main__":
     unittest.main()

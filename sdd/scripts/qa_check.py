@@ -10,8 +10,10 @@ Subcomandos:
           Test Strategy (capa, requisitos y prioridad); los IDs y requisitos existen en
           spec.md, cada requisito FR-### queda cubierto por un .feature y la Test
           Strategy no conserva textos de la plantilla sin completar.
-  verify  Cruza los escenarios con el código de tests (dónde aparece cada ID) y con
-          los resultados de ejecución (JUnit XML o TRX) y da el estado por escenario.
+  verify  Cruza los escenarios con el código de tests (dónde aparece cada ID), con
+          los resultados de ejecución (JUnit XML o TRX) y, si se indica, con la
+          ejecución manual (03-ejecucion.md de manual/), y da el estado por escenario.
+  trace   Matriz de trazabilidad: requisito → escenarios → estado (evidencia de release).
   review  Señala en spec.md lo que impide probar: aclaraciones pendientes, términos
           vagos, historias sin criterios de aceptación, requisitos no obligatorios.
   tasks   Agrega a tasks.md una tarea por escenario que todavía no tenga tarea.
@@ -21,6 +23,8 @@ Subcomandos:
 Ejemplos:
   python qa_check.py lint   --qa-dir specs/001-login/qa --spec specs/001-login/spec.md
   python qa_check.py verify --qa-dir specs/001-login/qa --tests ../app-tests --results reports/junit.xml
+  python qa_check.py verify --qa-dir specs/001-login/qa --results reports/junit.xml --manual manual/historias/US1-login
+  python qa_check.py trace  --qa-dir specs/001-login/qa --spec specs/001-login/spec.md --results reports/junit.xml
   python qa_check.py review --spec specs/001-login/spec.md
   python qa_check.py tasks  --qa-dir specs/001-login/qa --tasks-file specs/001-login/tasks.md --write
   python qa_check.py report --qa-dir specs/001-login/qa --tests tests --results reports/junit.xml --bugs bugs.md
@@ -358,6 +362,47 @@ def parse_results(files: list[Path]) -> dict[str, str]:
     return results
 
 
+MANUAL_RESULTS = {"pasa": "passed", "falla": "failed", "bloqueado": "blocked"}  # "No ejecutado" no cuenta
+MANUAL_LABEL = {"passed": "pasa (manual)", "failed": "falla (manual)", "blocked": "bloqueado (manual)"}
+
+
+def manual_run_files(paths: list[Path]) -> list[Path]:
+    """Acepta archivos 03-ejecucion.md, carpetas de historia de manual/ o una carpeta con varias historias."""
+    files: list[Path] = []
+    for base in paths:
+        if base.is_file():
+            files.append(base)
+        elif (base / "03-ejecucion.md").exists():
+            files.append(base / "03-ejecucion.md")
+        else:
+            files.extend(sorted(base.rglob("03-ejecucion.md")))
+    return files
+
+
+def parse_manual_runs(paths: list[Path]) -> dict[str, str]:
+    """Último resultado manual de cada ID (tabla con columnas ID y Resultado, como manual/03-ejecucion.md)."""
+    runs: dict[str, str] = {}
+    for f in manual_run_files(paths):
+        header: list[str] | None = None
+        for raw in f.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line.startswith("|"):
+                header = None
+                continue
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if header is None:
+                header = [c.lower() for c in cells]
+                continue
+            if all(set(c) <= set("-: ") for c in cells) or not {"id", "resultado"} <= set(header):
+                continue
+            row = dict(zip(header, cells))
+            m = ID_IN_TEXT.search(row.get("id", ""))
+            status = MANUAL_RESULTS.get(row.get("resultado", "").strip().lower())
+            if m and status:
+                runs[norm_id(*m.groups())] = status  # la última fila de cada ID es la que vale
+    return runs
+
+
 def infer_layer(location: str) -> str | None:
     parts = [p.lower() for p in re.split(r"[\\/]", location)]
     for layer in LAYERS:
@@ -366,18 +411,26 @@ def infer_layer(location: str) -> str | None:
     return None
 
 
-def verify(qa_dir: Path, tests: list[Path], result_files: list[Path]) -> tuple[list[dict], list[Issue]]:
+def verify(qa_dir: Path, tests: list[Path], result_files: list[Path],
+           manual: list[Path] | None = None) -> tuple[list[dict], list[Issue]]:
     issues: list[Issue] = []
     scenarios = [s for s in load_scenarios(qa_dir) if s.id]
     locations = scan_tests(tests)
     results = parse_results(result_files)
+    manual_runs = parse_manual_runs(manual or [])
     rows: list[dict] = []
     known = {s.id for s in scenarios}
 
     for sc in scenarios:
         locs = locations.get(sc.id, [])
         result = results.get(sc.id)
-        if sc.manual:
+        by_hand = manual_runs.get(sc.id)
+        fuente = "automático" if result else "-"
+        if by_hand and result in (None, "skipped"):
+            # sin resultado automático (o test omitido): vale la ejecución manual registrada
+            estado = {"passed": "OK", "failed": "FALLA", "blocked": "BLOQUEADO"}[by_hand]
+            result, fuente = MANUAL_LABEL[by_hand], "manual"
+        elif sc.manual:
             estado = "MANUAL"
         elif not locs and not result:
             estado = "SIN AUTOMATIZAR"
@@ -394,15 +447,58 @@ def verify(qa_dir: Path, tests: list[Path], result_files: list[Path]) -> tuple[l
             if inferred and sc.layer and inferred != sc.layer:
                 issues.append(Issue("warning", "W031", f"{sc.id} es @{sc.layer} pero aparece en una carpeta de capa '{inferred}'.", loc))
         rows.append({
-            "id": sc.id, "capa": sc.layer or "?", "escenario": sc.title,
-            "automatizado_en": locs, "resultado": result or "-", "estado": estado,
+            "id": sc.id, "capa": sc.layer or "?", "escenario": sc.title, "requisitos": sc.reqs,
+            "automatizado_en": locs, "resultado": result or "-", "fuente": fuente, "estado": estado,
         })
 
     for sid in sorted(set(locations) - known):
         issues.append(Issue("warning", "W030", f"{sid} aparece en el código de tests pero no existe como escenario.", locations[sid][0]))
     for sid in sorted(set(results) - known):
         issues.append(Issue("warning", "W032", f"{sid} tiene resultado de ejecución pero no existe como escenario."))
+    for sid in sorted(set(manual_runs) - known):
+        issues.append(Issue("warning", "W033", f"{sid} tiene ejecución manual pero no existe como escenario."))
     return rows, issues
+
+
+# --------------------------------------------------------------------------- trace
+
+def spec_requirement_texts(spec: Path | None) -> dict[str, str]:
+    texts: dict[str, str] = {}
+    if spec and spec.exists():
+        for line in spec.read_text(encoding="utf-8").splitlines():
+            m = REQ_LINE.search(line)
+            if m and m.group(1) not in texts:
+                texts[m.group(1)] = m.group(2).strip()
+    return texts
+
+
+def requirement_status(estados: list[str]) -> str:
+    if not estados:
+        return "SIN ESCENARIOS"
+    if "FALLA" in estados:
+        return "FALLA"
+    if all(e == "OK" for e in estados):
+        return "VERIFICADO"
+    return "SIN VERIFICAR"
+
+
+def trace(qa_dir: Path, spec: Path | None, tests: list[Path], result_files: list[Path],
+          manual: list[Path] | None = None) -> tuple[list[dict], list[dict], list[Issue]]:
+    """Requisito → escenarios (capa y estado) → estado del requisito. Devuelve (requisitos, escenarios sin requisito, issues)."""
+    rows, issues = verify(qa_dir, tests, result_files, manual)
+    texts = spec_requirement_texts(spec)
+    reqs = spec_requirements(spec) or sorted({r for row in rows for r in row["requisitos"]})
+    out: list[dict] = []
+    for r in reqs:
+        covering = [row for row in rows if r in row["requisitos"]]
+        out.append({
+            "requisito": r,
+            "descripcion": texts.get(r, ""),
+            "escenarios": [{"id": c["id"], "capa": c["capa"], "estado": c["estado"], "fuente": c["fuente"]} for c in covering],
+            "estado": requirement_status([c["estado"] for c in covering]),
+        })
+    orphans = [{"id": row["id"], "capa": row["capa"], "estado": row["estado"]} for row in rows if not row["requisitos"]]
+    return out, orphans, issues
 
 
 # --------------------------------------------------------------------------- review
@@ -523,7 +619,7 @@ def qa_tasks(qa_dir: Path, tasks_file: Path) -> tuple[list[str], str]:
 
 OPEN_BUG_STATES = ("abierto", "en curso", "resuelto")  # resuelto = falta verificar → sigue abierto para QA
 SEVERITIES = ("crítica", "alta", "media", "baja")
-STATE_TO_RESULT = {"OK": "Pasa", "FALLA": "Falla"}  # el resto (sin automatizar, sin resultado, omitido, manual) = No ejecutado
+STATE_TO_RESULT = {"OK": "Pasa", "FALLA": "Falla", "BLOQUEADO": "Bloqueado"}  # el resto (sin automatizar, sin resultado, omitido, manual pendiente) = No ejecutado
 
 
 def suggest_verdict(estado: dict[str, str], prioridad: dict[str, str], open_bug_severities: list[str]) -> str:
@@ -574,8 +670,15 @@ def exit_criteria(strategy: Path) -> list[str]:
     return out
 
 
-def report(qa_dir: Path, tests: list[Path], result_files: list[Path], bug_files: list[Path]) -> dict:
-    rows, issues = verify(qa_dir, tests, result_files)
+def manual_bug_files(paths: list[Path]) -> list[Path]:
+    """04-bugs.md de las carpetas de manual/ indicadas (junto a cada 03-ejecucion.md)."""
+    return [f.parent / "04-bugs.md" for f in manual_run_files(paths) if (f.parent / "04-bugs.md").exists()]
+
+
+def report(qa_dir: Path, tests: list[Path], result_files: list[Path], bug_files: list[Path],
+           manual: list[Path] | None = None) -> dict:
+    rows, issues = verify(qa_dir, tests, result_files, manual)
+    bug_files = list(dict.fromkeys([*bug_files, *manual_bug_files(manual or [])]))  # sin repetir archivos
     matrix = parse_matrix(qa_dir / "strategy.md")
     prioridad = {sid: row.get("prioridad", "").strip() for sid, row in matrix.items()}
     estado = {r["id"]: STATE_TO_RESULT.get(r["estado"], "No ejecutado") for r in rows}
@@ -685,6 +788,24 @@ def verify_markdown(rows: list[dict], issues: list[Issue]) -> str:
     return "\n".join(lines)
 
 
+def trace_markdown(reqs: list[dict], orphans: list[dict], issues: list[Issue]) -> str:
+    counts: dict[str, int] = {}
+    for r in reqs:
+        counts[r["estado"]] = counts.get(r["estado"], 0) + 1
+    resumen = ", ".join(f"{k}: {v}" for k, v in sorted(counts.items())) or "sin requisitos"
+    lines = [f"**Requisitos:** {len(reqs)} — {resumen}.", "",
+             f"_Generado: {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} por `qa_check.py trace`._", "",
+             "| Requisito | Descripción | Escenarios (capa, estado) | Estado |", "|---|---|---|---|"]
+    for r in reqs:
+        desc = r["descripcion"] if len(r["descripcion"]) <= 90 else r["descripcion"][:87] + "..."
+        esc = "<br>".join(f"{e['id']} ({e['capa']}, {e['estado']}{', manual' if e['fuente'] == 'manual' else ''})" for e in r["escenarios"]) or "—"
+        lines.append(f"| {r['requisito']} | {desc.replace('|', '/')} | {esc} | {r['estado']} |")
+    if orphans:
+        lines += ["", "**Escenarios sin requisito:** " + ", ".join(f"{o['id']} ({o['estado']})" for o in orphans)]
+    lines += ["", *_issues_md(issues)]
+    return "\n".join(lines)
+
+
 def _emit(text: str, out: str | None) -> None:
     if out:
         Path(out).parent.mkdir(parents=True, exist_ok=True)
@@ -708,7 +829,8 @@ def main(argv: list[str] | None = None) -> int:
     pv.add_argument("--qa-dir", required=True, type=Path)
     pv.add_argument("--tests", nargs="*", type=Path, default=[], help="carpetas o archivos de tests donde buscar los IDs")
     pv.add_argument("--results", nargs="*", type=Path, default=[], help="reportes JUnit XML o TRX")
-    pv.add_argument("--strict", action="store_true", help="falla también si hay escenarios sin automatizar o sin resultado")
+    pv.add_argument("--manual", nargs="*", type=Path, default=[], help="carpetas de manual/ (o archivos 03-ejecucion.md) con la ejecución manual")
+    pv.add_argument("--strict", action="store_true", help="falla también si hay escenarios sin automatizar, sin resultado, omitidos o bloqueados")
     pv.add_argument("--json", action="store_true")
     pv.add_argument("--out")
 
@@ -727,11 +849,36 @@ def main(argv: list[str] | None = None) -> int:
     pp.add_argument("--tests", nargs="*", type=Path, default=[])
     pp.add_argument("--results", nargs="*", type=Path, default=[])
     pp.add_argument("--bugs", nargs="*", type=Path, default=[], help="archivos .md con tabla de bugs (Severidad y Estado)")
+    pp.add_argument("--manual", nargs="*", type=Path, default=[], help="carpetas de manual/: suma su ejecución y sus bugs (04-bugs.md)")
     pp.add_argument("--strict", action="store_true", help="falla también con APTO CON RIESGOS")
     pp.add_argument("--json", action="store_true")
     pp.add_argument("--out")
 
+    px = sub.add_parser("trace", help="matriz requisito → escenarios → estado")
+    px.add_argument("--qa-dir", required=True, type=Path)
+    px.add_argument("--spec", type=Path, help="spec.md: lista completa de requisitos y su texto")
+    px.add_argument("--tests", nargs="*", type=Path, default=[])
+    px.add_argument("--results", nargs="*", type=Path, default=[])
+    px.add_argument("--manual", nargs="*", type=Path, default=[])
+    px.add_argument("--strict", action="store_true", help="falla también si hay requisitos sin verificar")
+    px.add_argument("--json", action="store_true")
+    px.add_argument("--out")
+
     a = p.parse_args(argv)
+
+    if a.cmd == "trace":
+        missing = [str(f) for f in [*a.tests, *a.results, *a.manual] + ([a.spec] if a.spec else []) if not f.exists()]
+        if missing:
+            sys.stderr.write(f"No existe: {', '.join(missing)}\n")
+            return 2
+        reqs, orphans, issues = trace(a.qa_dir, a.spec, a.tests, a.results, a.manual)
+        if a.json:
+            _emit(json.dumps({"requisitos": reqs, "escenarios_sin_requisito": orphans, "issues": [asdict(i) for i in issues]},
+                             ensure_ascii=False, indent=2), a.out)
+        else:
+            _emit(trace_markdown(reqs, orphans, issues), a.out)
+        bad = {"FALLA", "SIN ESCENARIOS"} | ({"SIN VERIFICAR"} if a.strict else set())
+        return 1 if any(r["estado"] in bad for r in reqs) else 0
 
     if a.cmd == "review":
         if not a.spec.exists():
@@ -760,11 +907,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if a.cmd == "report":
-        missing = [str(f) for f in [*a.tests, *a.results, *a.bugs] if not f.exists()]
+        missing = [str(f) for f in [*a.tests, *a.results, *a.bugs, *a.manual] if not f.exists()]
         if missing:
             sys.stderr.write(f"No existe: {', '.join(missing)}\n")
             return 2
-        rep = report(a.qa_dir, a.tests, a.results, a.bugs)
+        rep = report(a.qa_dir, a.tests, a.results, a.bugs, a.manual)
         _emit(json.dumps(rep, ensure_ascii=False, indent=2) if a.json else report_markdown(rep), a.out)
         bad = {"NO APTO", "SIN CASOS"} | ({"APTO CON RIESGOS"} if a.strict else set())
         return 1 if rep["veredicto_sugerido"] in bad else 0
@@ -778,16 +925,16 @@ def main(argv: list[str] | None = None) -> int:
             _emit(lint_markdown(scenarios, issues), a.out)
         return 1 if any(i.level == "error" for i in issues) else 0
 
-    missing = [str(f) for f in [*a.tests, *a.results] if not f.exists()]
+    missing = [str(f) for f in [*a.tests, *a.results, *a.manual] if not f.exists()]
     if missing:
         sys.stderr.write(f"No existe: {', '.join(missing)}\n")
         return 2
-    rows, issues = verify(a.qa_dir, a.tests, a.results)
+    rows, issues = verify(a.qa_dir, a.tests, a.results, a.manual)
     if a.json:
         _emit(json.dumps({"scenarios": rows, "issues": [asdict(i) for i in issues]}, ensure_ascii=False, indent=2), a.out)
     else:
         _emit(verify_markdown(rows, issues), a.out)
-    bad = {"FALLA"} | ({"SIN AUTOMATIZAR", "SIN RESULTADO", "OMITIDO"} if a.strict else set())
+    bad = {"FALLA"} | ({"SIN AUTOMATIZAR", "SIN RESULTADO", "OMITIDO", "BLOQUEADO"} if a.strict else set())
     return 1 if any(r["estado"] in bad for r in rows) else 0
 
 
