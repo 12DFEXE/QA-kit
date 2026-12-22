@@ -3,7 +3,7 @@
 ## Métricas
 
 <!-- qa-manual:metricas:inicio -->
-_Actualizado: 2026-12-22 17:03 por `qa_manual.py report` · última ejecución de cada caso._
+_Actualizado: 2026-12-22 18:31 por `qa_manual.py report` · última ejecución de cada caso._
 
 | Métrica | Valor |
 |---|---|
@@ -41,7 +41,7 @@ _Actualizado: 2026-12-22 17:03 por `qa_manual.py report` · última ejecución d
 
 **Prueba exploratoria**
 
-- 1 sesiones, 45 minutos.
+- 1 sesión, 45 minutos.
 - Hallazgos: Bug 0 · Escenario nuevo 2 · Pregunta 1 · Sin acción 1.
 - Escenarios propuestos para sdd: US1-S06, US1-S07 (sumarlos a la Test Strategy con `/speckit-qa-impact`).
 <!-- qa-manual:metricas:fin -->
