@@ -16,6 +16,8 @@
     <rest-assured.version>7.0.1</rest-assured.version>
     <selenium.version>4.55.0</selenium.version>
     <jackson.version>2.23.1</jackson.version>
+    <!-- 2.x usa Jackson 2 (el mismo que el resto del stack); 3.x pasa a Jackson 3 -->
+    <json-schema-validator.version>2.0.8</json-schema-validator.version>
     <!-- Filtro por capa o por ID: ./mvnw test -Dgroups=api   |   -Dgroups=US1-S01 -->
     <groups></groups>
   </properties>
@@ -55,6 +57,12 @@
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>
       <version>${jackson.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+      <version>${json-schema-validator.version}</version>
       <scope>test</scope>
     </dependency>
     <dependency>

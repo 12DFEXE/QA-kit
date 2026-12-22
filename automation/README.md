@@ -1,6 +1,6 @@
 # automation — Plantillas de automatización
 
-Una plantilla por stack. Las cuatro implementan los mismos escenarios de ejemplo con la misma estructura:
+Una plantilla por stack, más la [demo-app](demo-app/) contra la que corren y los [contratos](contracts/) que comparten. Las cuatro implementan los mismos escenarios de ejemplo con la misma estructura:
 config por variables de entorno → clientes de API → page objects → tests separados por capa.
 
 | Stack | Correr todo | Una capa | Un escenario |
@@ -33,6 +33,15 @@ Cada stack lee, de mayor a menor prioridad: variables de entorno → `.env.<TEST
 | `HEADLESS=false` | Ver el navegador |
 
 **Autenticación reutilizable:** cada stack hace login una sola vez por corrida, reutiliza el token en la capa API y la sesión del navegador en la E2E. Los logs ocultan `Authorization`, `Cookie`, `password` y `token`.
+
+## Datos de prueba
+
+Cada test crea por API los datos que necesita, con valores únicos (`qa-kit <sufijo>`), y los borra al terminar, pase o falle. Así los tests no dependen de datos precargados ni entre sí, y se pueden repetir o correr en paralelo.
+Builder `newPost()` para armar datos válidos + `PostData` (`create()` como precondición, `track(id)` para lo que crea el propio test, borrado automático).
+
+## Contratos
+
+[contracts/](contracts/) guarda los esquemas JSON (draft-07) compartidos por los 4 stacks. Los tests de API validan cada respuesta con `assertContract("post", body)` (el nombre varía según el lenguaje); si no cumple, el error lista cada violación con su ruta.
 
 ## Escenarios de ejemplo
 

@@ -13,6 +13,7 @@ import pytest
 from qakit import config, qa_rule
 from qakit.api.auth_client import AuthClient, login_quietly
 from qakit.api.posts_client import PostsClient
+from qakit.data.posts import PostData
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -95,6 +96,14 @@ def posts_client(user_login):
     client = PostsClient(token=user_login.json()["token"])
     yield client
     client.close()
+
+
+@pytest.fixture
+def post_data(posts_client):
+    """Crea posts de prueba por API y los borra al terminar el test, pase o falle."""
+    data = PostData(posts_client)
+    yield data
+    data.cleanup()
 
 
 @pytest.fixture

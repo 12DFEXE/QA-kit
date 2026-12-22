@@ -28,4 +28,6 @@ dotnet test --logger "trx;LogFileName=results.trx" --results-directory ../report
 
 **Autenticación:** `ApiSession.TokenAsync()` hace login una sola vez por corrida y comparte el token (`new PostsClient(output, token)`; sin token para probar el 401). Los E2E que necesitan sesión usan `browser.RunAsync(..., authenticated: true)`, que reutiliza el estado de login.
 
+**Datos y contratos:** `PostData` crea posts únicos por API y los borra en `DisposeAsync` (`Data/PostData.cs`, builder `PostBuilder.New()`). `Contract.AssertValid("post", json)` valida contra `../contracts` con JsonSchema.Net (`Support/Contract.cs`).
+
 Estado: funcional. Ejemplos contra la [demo-app](../demo-app/) local.

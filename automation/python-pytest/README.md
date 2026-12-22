@@ -27,6 +27,8 @@ uv run pytest --scenario=@US1-S03        # con @ usar "=" (pytest toma "@x" suel
 
 **Autenticación:** la fixture de sesión `user_login` hace login una sola vez; `posts_client` usa el token y `anonymous_posts_client` no. Los E2E que necesitan sesión piden `ui_session_state` como `storage_state` del contexto (ver `tests/e2e/test_secure.py`).
 
+**Datos y contratos:** la fixture `post_data` crea posts únicos por API y los borra al terminar (`qakit/data/posts.py`, builder `new_post()`). `assert_contract("post", body)` valida contra `../contracts` con jsonschema (`qakit/contracts.py`).
+
 **Reportes:** `reports/junit.xml`. Cada caso lleva `<property name="scenario" value="US<n>-S<nn>"/>`, que lee `sdd verify`.
 
 Estado: funcional. Ejemplos contra la [demo-app](../demo-app/) local.

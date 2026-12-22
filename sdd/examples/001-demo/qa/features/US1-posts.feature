@@ -1,22 +1,25 @@
 # language: es
 Característica: US1 · API de posts
   Como consumidor de la API quiero consultar y crear posts.
+  Los posts que crea cada escenario se borran al terminar.
 
   @US1-S01 @api @FR-001
   Escenario: Obtener un post existente devuelve el recurso completo
-    Dado que existe el post con id 1
-    Cuando consulto GET /posts/1
+    Dado que creé un post de prueba por API
+    Cuando consulto GET /api/posts/{id} con su id
     Entonces la respuesta es 200
-    Y el cuerpo tiene id 1, userId, title y body
+    Y el cuerpo cumple el contrato de Post
+    Y coincide con el post creado
 
   @US1-S02 @api @FR-002 @FR-005
   Escenario: Crear un post devuelve 201 con los datos enviados
     Dado que tengo un token válido
-    Cuando envío POST /posts con userId 1, title "qa-kit" y body "post de prueba"
+    Cuando envío POST /api/posts con datos únicos
     Entonces la respuesta es 201
-    Y el cuerpo repite los datos enviados y tiene un id
+    Y el cuerpo cumple el contrato de Post
+    Y repite los datos enviados
 
   @US1-S05 @api @FR-005
   Escenario: Crear un post sin token devuelve 401
-    Cuando envío POST /posts sin token
+    Cuando envío POST /api/posts sin token
     Entonces la respuesta es 401

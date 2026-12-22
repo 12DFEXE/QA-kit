@@ -17,7 +17,7 @@
 | Capa | Qué se prueba ahí | Herramienta |
 |---|---|---|
 | unit | — (no hay lógica propia en esta demo) | — |
-| api | Contrato y códigos de estado de `/posts` | Stack de `automation/` |
+| api | Contrato (`automation/contracts/post.schema.json`) y códigos de estado de `/api/posts` | Stack de `automation/` |
 | e2e | Interacción del usuario en la página | Stack de `automation/` |
 
 ## 3. Matriz de escenarios
@@ -36,7 +36,7 @@
 ## 4. Entornos y datos
 
 - **Entornos:** `automation/demo-app` local (`UI_BASE_URL`, `API_BASE_URL`, elegidos con `TEST_ENV`).
-- **Datos:** el post `1` existe al arrancar; los datos viven en memoria.
+- **Datos:** cada escenario crea sus posts por API con datos únicos y los borra al terminar; no depende de datos precargados.
 - **Credenciales:** `QA_USER` y `QA_PASSWORD` por entorno; en CI se generan al azar en cada corrida.
 
 ## 5. Criterios de salida

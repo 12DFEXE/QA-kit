@@ -1,56 +1,63 @@
 package qakit.tests.api;
 
-import static org.hamcrest.Matchers.emptyOrNullString;
-import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.greaterThan;
-import static org.hamcrest.Matchers.instanceOf;
-import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.restassured.response.Response;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import qakit.api.PostsClient;
 import qakit.api.PostsClient.NewPost;
+import qakit.api.PostsClient.Post;
+import qakit.data.PostData;
+import qakit.support.Contract;
 
 @Tag("api")
 @DisplayName("US1 · API de posts")
 class PostsTest {
 
     private final PostsClient posts = new PostsClient();
+    private final PostData data = new PostData(posts);
+
+    @AfterEach
+    void cleanup() {
+        data.cleanup();
+    }
 
     @Test
     @Tag("US1-S01")
     @DisplayName("@US1-S01 obtener un post existente devuelve el recurso completo")
     void getExistingPost() {
-        posts.get(1)
-            .then()
-            .statusCode(200)
-            .body("id", equalTo(1))
-            .body("userId", instanceOf(Integer.class))
-            .body("title", not(emptyOrNullString()))
-            .body("body", not(emptyOrNullString()));
+        Post existente = data.create();
+
+        Response response = posts.get(existente.id());
+
+        response.then().statusCode(200);
+        Contract.assertValid("post", response.asString());
+        assertEquals(existente, response.as(Post.class));
     }
 
     @Test
     @Tag("US1-S02")
     @DisplayName("@US1-S02 crear un post devuelve 201 con los datos enviados")
     void createPost() {
-        NewPost nuevo = new NewPost(1, "qa-kit", "post de prueba");
+        NewPost nuevo = PostData.newPost();
 
-        posts.create(nuevo)
-            .then()
-            .statusCode(201)
-            .body("userId", equalTo(nuevo.userId()))
-            .body("title", equalTo(nuevo.title()))
-            .body("body", equalTo(nuevo.body()))
-            .body("id", greaterThan(0));
+        Response response = posts.create(nuevo);
+
+        response.then().statusCode(201);
+        Post creado = response.as(Post.class);
+        data.track(creado.id());
+        Contract.assertValid("post", response.asString());
+        assertEquals(nuevo, new NewPost(creado.userId(), creado.title(), creado.body()));
     }
 
     @Test
     @Tag("US1-S05")
     @DisplayName("@US1-S05 crear un post sin token devuelve 401")
     void createPostWithoutToken() {
-        PostsClient.anonymous().create(new NewPost(1, "sin token", "-"))
+        PostsClient.anonymous().create(PostData.newPost())
             .then()
             .statusCode(401);
     }

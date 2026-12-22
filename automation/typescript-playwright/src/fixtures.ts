@@ -2,6 +2,7 @@ import { test as base, expect } from '@playwright/test';
 import { AuthClient } from './api/auth-client';
 import { PostsClient } from './api/posts-client';
 import { env } from './config/env';
+import { PostData } from './data/post-data';
 import { AddRemovePage } from './pages/add-remove-page';
 import { DropdownPage } from './pages/dropdown-page';
 import { SecurePage } from './pages/secure-page';
@@ -31,6 +32,8 @@ type TestFixtures = {
   posts: PostsClient;
   /** Cliente de posts SIN token, para probar los 401. */
   anonymousPosts: PostsClient;
+  /** Crea posts de prueba por API y los borra al terminar el test. */
+  postData: PostData;
   auth: AuthClient;
   addRemovePage: AddRemovePage;
   dropdownPage: DropdownPage;
@@ -62,6 +65,11 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   ],
   posts: async ({ request, apiToken }, use) => use(new PostsClient(request, apiToken)),
   anonymousPosts: async ({ request }, use) => use(new PostsClient(request)),
+  postData: async ({ posts }, use) => {
+    const data = new PostData(posts);
+    await use(data);
+    await data.cleanup();
+  },
   auth: async ({ request }, use) => use(new AuthClient(request)),
   addRemovePage: async ({ page }, use) => use(new AddRemovePage(page)),
   dropdownPage: async ({ page }, use) => use(new DropdownPage(page)),

@@ -25,6 +25,8 @@ Plantilla de automatización en Java 21+ con JUnit: capa **API** (REST Assured 7
 
 **Autenticación:** `ApiSession` hace login una sola vez por corrida y guarda token y cookie de sesión. `new PostsClient()` usa el token; `PostsClient.anonymous()` no (para probar el 401). En E2E, `SecurePage.openLoggedIn()` entra con la cookie de sesión.
 
+**Datos y contratos:** `PostData` crea posts únicos por API y los borra en `@AfterEach` (`data/PostData.java`, builder `PostData.newPost()`). `Contract.assertValid("post", response.asString())` valida contra `../contracts` con networknt json-schema-validator (`support/Contract.java`).
+
 **Reportes:** `target/surefire-reports/TEST-*.xml` (XML JUnit). Surefire está configurado para usar el `@DisplayName`, así el ID aparece en el reporte y `sdd verify` lo puede leer.
 
 Estado: funcional. Ejemplos contra la [demo-app](../demo-app/) local.

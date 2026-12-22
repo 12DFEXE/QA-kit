@@ -13,6 +13,8 @@ import qakit.config.TestEnv;
  */
 public final class PostsClient {
 
+    public record Post(int id, int userId, String title, String body) {}
+
     public record NewPost(int userId, String title, String body) {}
 
     private final String token;

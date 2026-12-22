@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Plantilla de automatización QA: Python + pytest (API con requests, E2E con Playwright)."
 requires-python = ">=3.11"
 dependencies = [
+    "jsonschema>=4.26",
     "pytest>=8.4",
     "pytest-playwright>=0.7",
     "requests>=2.32",

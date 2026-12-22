@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using QaKit.Tests.Api;
+using QaKit.Tests.Data;
 using QaKit.Tests.Support;
 using Xunit.Abstractions;
 
@@ -10,39 +12,42 @@ namespace QaKit.Tests.Tests.Api;
 public sealed class PostsTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private PostsClient _posts = null!;
+    private PostData _data = null!;
 
-    public async Task InitializeAsync() => _posts = new PostsClient(output, await ApiSession.TokenAsync());
+    public async Task InitializeAsync()
+    {
+        _posts = new PostsClient(output, await ApiSession.TokenAsync());
+        _data = new PostData(_posts);
+    }
 
     [Fact(DisplayName = "@US1-S01 obtener un post existente devuelve el recurso completo")]
     [Trait(Layer.Name, Layer.Api), Trait(Scenario.Name, "US1-S01")]
     public async Task GetExistingPost()
     {
-        var response = await _posts.GetAsync(1);
+        var existente = await _data.CreateAsync();
+
+        var response = await _posts.GetAsync(existente.Id);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var post = await response.Content.ReadFromJsonAsync<Post>();
-        Assert.NotNull(post);
-        Assert.Equal(1, post.Id);
-        Assert.True(post.UserId > 0);
-        Assert.False(string.IsNullOrWhiteSpace(post.Title));
-        Assert.False(string.IsNullOrWhiteSpace(post.Body));
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Contract.AssertValid("post", json);
+        Assert.Equal(existente, json.Deserialize<Post>(JsonSerializerOptions.Web));
     }
 
     [Fact(DisplayName = "@US1-S02 crear un post devuelve 201 con los datos enviados")]
     [Trait(Layer.Name, Layer.Api), Trait(Scenario.Name, "US1-S02")]
     public async Task CreatePost()
     {
-        var nuevo = new NewPost(1, "qa-kit", "post de prueba");
+        var nuevo = PostBuilder.New();
 
         var response = await _posts.CreateAsync(nuevo);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var creado = await response.Content.ReadFromJsonAsync<Post>();
-        Assert.NotNull(creado);
-        Assert.Equal(nuevo.UserId, creado.UserId);
-        Assert.Equal(nuevo.Title, creado.Title);
-        Assert.Equal(nuevo.Body, creado.Body);
-        Assert.True(creado.Id > 0);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var creado = json.Deserialize<Post>(JsonSerializerOptions.Web)!;
+        _data.Track(creado.Id);
+        Contract.AssertValid("post", json);
+        Assert.Equal(nuevo, new NewPost(creado.UserId, creado.Title, creado.Body));
     }
 
     [Fact(DisplayName = "@US1-S05 crear un post sin token devuelve 401")]
@@ -51,14 +56,14 @@ public sealed class PostsTests(ITestOutputHelper output) : IAsyncLifetime
     {
         using var anonymous = new PostsClient(output);
 
-        var response = await anonymous.CreateAsync(new NewPost(1, "sin token", "-"));
+        var response = await anonymous.CreateAsync(PostBuilder.New());
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    public Task DisposeAsync()
+    public async Task DisposeAsync()
     {
+        await _data.CleanupAsync();
         _posts.Dispose();
-        return Task.CompletedTask;
     }
 }

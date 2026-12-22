@@ -28,6 +28,8 @@ npm run report                # abre el reporte HTML
 
 **Autenticación:** el proyecto `setup` (`tests/setup/session.setup.ts`) hace login una vez y guarda la sesión en `reports/.auth/session.json`, que usan los E2E. La capa API recibe el token por la fixture de worker `apiToken` (fixtures `posts` con token y `anonymousPosts` sin token). Ojo: el trace de un test de login fallido contiene el body del request; no compartas traces de entornos reales.
 
+**Datos y contratos:** la fixture `postData` crea posts únicos por API y los borra al terminar (`src/data/post-data.ts`, builder `newPost()`). `assertContract('post', body)` valida contra `../contracts` con ajv (`src/contracts/contract.ts`).
+
 **Reportes:** `reports/html` y `reports/junit.xml`.
 
 Estado: funcional. Ejemplos contra la [demo-app](../demo-app/) local.
