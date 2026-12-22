@@ -44,7 +44,7 @@ class Base(unittest.TestCase):
 
 
 class NewTests(unittest.TestCase):
-    def test_new_creates_five_parts_and_slug(self):
+    def test_new_creates_all_parts_and_slug(self):
         with tempfile.TemporaryDirectory() as tmp:
             story = qa_manual.cmd_new("us12", "Login con 2FA ñandú", Path(tmp), None, False)
             self.assertEqual(story.name, "US12-login-con-2fa-nandu")
@@ -223,6 +223,74 @@ class SddSyncTests(unittest.TestCase):
         self.story.rename(renamed)
         self.story = renamed
         self.assertEqual(qa_manual.features_issues(self.story, SDD_EXAMPLE), [])
+
+
+class CycleTests(Base):
+    HEAD = "| Fecha | Ciclo | ID | Resultado | Versión | Ejecutado por | Entorno | Evidencia | Bug | Notas |\n|---|---|---|---|---|---|---|---|---|---|\n"
+
+    def cycle_runs(self, *rows):
+        (self.story / "03-ejecucion.md").write_text(self.HEAD + "\n".join(rows) + "\n", encoding="utf-8")
+
+    def test_metrics_per_cycle_and_comparison(self):
+        self.cycle_runs("| 2026-01-01 | R1 | US1-S01 | Falla | 1.0 | qa | x | - | BUG-1 | |",
+                        "| 2026-01-01 | R1 | US1-S02 | Pasa | 1.0 | qa | x | - | | |",
+                        "| 2026-01-05 | R2 | US1-S01 | Pasa | 1.1 | qa | x | - | | |")
+        self.bugs("| BUG-1 | US1-S01 | x | Media | Verificado | - |")
+        general = qa_manual.metrics(self.story)
+        self.assertEqual(general["estado_por_caso"], {"US1-S01": "Pasa", "US1-S02": "Pasa"})
+        self.assertEqual(general["veredicto_sugerido"], "APTO")
+        r1 = qa_manual.metrics(self.story, "R1")
+        self.assertEqual(r1["veredicto_sugerido"], "NO APTO")             # en R1 falló un caso Alta
+        r2 = qa_manual.metrics(self.story, "R2")
+        self.assertEqual(r2["estado_por_caso"]["US1-S02"], "No ejecutado")  # R2 no lo ejecutó
+        self.assertEqual(general["por_ciclo"]["US1-S01"], {"R1": "Falla", "R2": "Pasa"})
+        self.assertEqual([c["ciclo"] for c in general["ciclos"]], ["R1", "R2"])
+        self.assertEqual(general["ciclos"][1]["versiones"], ["1.1"])
+        md = qa_manual.metrics_markdown(r1)
+        self.assertIn("ciclo **R1**", md)
+        self.assertIn("| US1-S01 | Falla | Pasa |", md)
+
+    def test_unknown_cycle(self):
+        self.cycle_runs("| 2026-01-01 | R1 | US1-S01 | Pasa | 1.0 | qa | x | - | | |")
+        with self.assertRaises(SystemExit):
+            qa_manual.metrics(self.story, "R9")
+
+    def test_version_and_executor_warnings_only_when_columns_exist(self):
+        self.cycle_runs("| 2026-01-01 | R1 | US1-S01 | Pasa | | - | x | - | | |")
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), ["M017", "M018"])
+        self.runs("| 2026-01-01 | US1-S01 | Pasa | qa | - | | |")    # tabla vieja, sin esas columnas
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), [])
+
+
+class ExploratoryTests(Base):
+    def session(self, findings, objetivo="Explorar el alta con datos límite", fecha="2026-01-02", duracion="60 min"):
+        text = ("# Exploratoria\n\n## Sesión EXP-01\n\n"
+                f"- **Objetivo:** {objetivo}\n- **Fecha:** {fecha} · **Duración:** {duracion} · **Versión:** 1.0\n\n"
+                "### Hallazgos\n\n| # | Hallazgo | Tipo | Destino |\n|---|---|---|---|\n" + "\n".join(findings) + "\n")
+        (self.story / "06-exploratoria.md").write_text(text, encoding="utf-8")
+
+    def test_template_session_is_ignored(self):
+        self.assertEqual(qa_manual.parse_sessions(self.story), [])  # la plantilla de new no cuenta
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), [])
+
+    def test_valid_findings_and_metrics(self):
+        self.bugs("| BUG-1 | US1-S01 | x | Baja | Abierto | - |")
+        self.session(["| 1 | algo | Bug | BUG-1 |", "| 2 | otra | Escenario nuevo | US1-S03 Crear con datos inválidos |",
+                      "| 3 | duda | Pregunta | ¿Cuál es el límite? |", "| 4 | ok | Sin acción | esperado |"])
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), [])
+        e = qa_manual.metrics(self.story)["exploratoria"]
+        self.assertEqual((e["sesiones"], e["minutos"]), (1, 60))
+        self.assertEqual(e["escenarios_propuestos"], ["US1-S03"])
+        self.assertEqual(e["hallazgos_por_tipo"]["Bug"], 1)
+
+    def test_findings_need_a_destination(self):
+        self.session(["| 1 | a | Bug | BUG-9 |", "| 2 | b | Escenario nuevo | agregar uno |",
+                      "| 3 | c | Pregunta | - |", "| 4 | d | Idea | x |"], fecha="mañana", duracion="un rato")
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), ["M014", "M061", "M063", "M064", "M065", "M066"])
+
+    def test_session_without_findings_warns(self):
+        self.session([])
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), ["M062"])
 
 
 if __name__ == "__main__":

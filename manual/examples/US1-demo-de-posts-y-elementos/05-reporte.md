@@ -3,13 +3,13 @@
 ## Métricas
 
 <!-- qa-manual:metricas:inicio -->
-_Actualizado: 2026-12-22 16:12 por `qa_manual.py report`._
+_Actualizado: 2026-12-22 17:03 por `qa_manual.py report` · última ejecución de cada caso._
 
 | Métrica | Valor |
 |---|---|
 | Casos | 5 (unit 0 · api 3 · e2e 2) |
-| Pasa / Falla / Bloqueado / No ejecutado | 3 / 0 / 1 / 1 |
-| Ejecución (Pasa + Falla sobre total) | 60.0% |
+| Pasa / Falla / Bloqueado / No ejecutado | 4 / 0 / 0 / 1 |
+| Ejecución (Pasa + Falla sobre total) | 80.0% |
 | Tasa de éxito (sobre ejecutados) | 100.0% |
 | Bugs abiertos / total | 0 / 1 |
 | Abiertos por severidad (Crít · Alta · Media · Baja) | 0 · 0 · 0 · 0 |
@@ -21,19 +21,41 @@ _Actualizado: 2026-12-22 16:12 por `qa_manual.py report`._
 | US1-S01 | Pasa |
 | US1-S02 | Pasa |
 | US1-S03 | Pasa |
-| US1-S04 | Bloqueado |
+| US1-S04 | Pasa |
 | US1-S05 | No ejecutado |
+
+**Ciclos**
+
+| Ciclo | Versión | Fechas | Casos ejecutados | Pasa / Falla / Bloqueado |
+|---|---|---|---|---|
+| R1 | 0.1.0, 0.1.1 | 2026-12-20 | 4 | 3 / 0 / 1 |
+| R2 | 0.2.0 | 2026-12-21 | 4 | 4 / 0 / 0 |
+
+| ID | R1 | R2 |
+|---|---|---|
+| US1-S01 | Pasa | Pasa |
+| US1-S02 | Pasa | Pasa |
+| US1-S03 | Pasa | Pasa |
+| US1-S04 | Bloqueado | Pasa |
+| US1-S05 | — | — |
+
+**Prueba exploratoria**
+
+- 1 sesiones, 45 minutos.
+- Hallazgos: Bug 0 · Escenario nuevo 2 · Pregunta 1 · Sin acción 1.
+- Escenarios propuestos para sdd: US1-S06, US1-S07 (sumarlos a la Test Strategy con `/speckit-qa-impact`).
 <!-- qa-manual:metricas:fin -->
 
 ## Resumen
 
-Historia de ejemplo del kit. Se ejecutaron 4 de los 5 casos en la demo-app local. US1-S03 falló (BUG-01, simulado) y pasó en el re-test. US1-S04 quedó bloqueado por el entorno. US1-S05 se sumó después con `qa_manual.py sync` y todavía no tiene ejecución manual.
+Historia de ejemplo del kit, probada en la demo-app local en dos ciclos. En R1 (versiones 0.1.0 y 0.1.1) US1-S03 falló (BUG-01, simulado) y pasó en el re-test, y US1-S04 quedó bloqueado por el entorno. En la regresión R2 (0.2.0) pasaron US1-S01 a S04. US1-S05 se sumó con `qa_manual.py sync` y no tiene ejecución manual. Una sesión exploratoria de 45 minutos dejó una pregunta y dos escenarios propuestos (US1-S06 y US1-S07).
 
 ## Riesgos y pendientes
 
-- US1-S04 (prioridad Baja) sin ejecutar por entorno caído: re-ejecutar cuando vuelva.
 - US1-S05 (prioridad Alta) sin ejecución manual: lo cubre el test automatizado de la capa API (`sdd verify` lo muestra en OK); ejecutarlo a mano solo si se pide evidencia manual.
+- Validaciones del alta y consulta de un post inexistente sin escenarios: propuestos US1-S06 y US1-S07 para la Test Strategy.
+- Largo máximo de `title` y `body` sin definir (pregunta abierta).
 
 ## Veredicto final
 
-APTO CON RIESGOS — los casos de prioridad Alta ejecutados pasan; quedan pendientes US1-S04 (bloqueado) y US1-S05 (sin ejecución manual, cubierto por automatización).
+APTO CON RIESGOS — los casos ejecutados pasan en la regresión R2; queda US1-S05 sin ejecución manual (cubierto por automatización) y dos escenarios propuestos por la exploración.

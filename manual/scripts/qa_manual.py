@@ -4,13 +4,14 @@
 Sin dependencias (solo biblioteca estándar de Python 3.10+).
 
 Subcomandos:
-  new     Crea la carpeta de una historia con las 5 partes (análisis, casos, ejecución, bugs, reporte).
+  new     Crea la carpeta de una historia con las 6 partes (análisis, casos, ejecución, bugs, reporte, exploratoria).
           Con --features carga los casos desde los .feature de la extensión sdd (ID, capa, pasos).
   check   Valida la consistencia: IDs y capas de los casos, ejecuciones (fecha, evidencia) y bugs que
           apuntan a casos reales, credenciales escritas en archivos y el veredicto final. Con --features
           compara los casos con los .feature de sdd.
   sync    Actualiza 02-casos.md desde los .feature de sdd sin tocar ejecuciones ni bugs.
-  report  Calcula métricas, sugiere un veredicto y las escribe en 05-reporte.md.
+  report  Calcula métricas, sugiere un veredicto y las escribe en 05-reporte.md. Con --ciclo, solo
+          con las ejecuciones de ese ciclo; si hay ciclos, compara cada caso entre ciclos.
 
 Ejemplos:
   python qa_manual.py new US12 "Login con 2FA"
@@ -33,7 +34,7 @@ from pathlib import Path
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 DEFAULT_ROOT = Path(__file__).resolve().parents[1] / "historias"
-FILES = ("01-analisis.md", "02-casos.md", "03-ejecucion.md", "04-bugs.md", "05-reporte.md")
+FILES = ("01-analisis.md", "02-casos.md", "03-ejecucion.md", "04-bugs.md", "05-reporte.md", "06-exploratoria.md")
 
 ID_RE = re.compile(r"^@?US(\d+)-S(\d{2,})$")
 US_RE = re.compile(r"^US(\d+)$", re.I)
@@ -61,6 +62,8 @@ SECRET_PATTERNS = (
     ("token de GitHub", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}")),
     ("clave de AWS", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
 )
+FINDING_TYPES = {"bug": "Bug", "escenario nuevo": "Escenario nuevo", "pregunta": "Pregunta", "sin acción": "Sin acción", "sin accion": "Sin acción"}
+SESSION_RE = re.compile(r"^##\s*Sesi[oó]n\s+(\S+)", re.I)
 ENV_REF = re.compile(r"^[A-Z][A-Z0-9_]{2,}$")  # QA_PASSWORD: nombre de variable, no un valor
 
 
@@ -246,6 +249,85 @@ def load(folder: Path):
     return cases, runs, bugs
 
 
+def parse_sessions(folder: Path) -> list[dict]:
+    """Sesiones de 06-exploratoria.md. Las que conservan el objetivo de la plantilla (<...>) no cuentan."""
+    path = folder / "06-exploratoria.md"
+    if not path.exists():
+        return []
+    sessions: list[dict] = []
+    current: dict | None = None
+    header: list[str] | None = None
+    for n, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw.strip()
+        m = SESSION_RE.match(line)
+        if m:
+            current = {"id": m.group(1), "line": n, "objetivo": "", "fecha": "", "duracion": "", "hallazgos": []}
+            sessions.append(current)
+            header = None
+            continue
+        if current is None:
+            continue
+        if (o := re.search(r"\*\*Objetivo:?\*\*:?\s*(.*)", line)):
+            current["objetivo"] = o.group(1).strip()
+        if (f := re.search(r"\*\*Fecha:?\*\*:?\s*([^·|]*)", line)):
+            current["fecha"] = f.group(1).strip()
+        if (d := re.search(r"\*\*Duraci[oó]n:?\*\*:?\s*([^·|]*)", line)):
+            current["duracion"] = d.group(1).strip()
+        if not line.startswith("|"):
+            header = None
+            continue
+        cells = _cells(line)
+        if header is None:
+            header = [c.lower() for c in cells]
+            continue
+        if all(set(c) <= set("-: ") for c in cells) or not {"hallazgo", "tipo", "destino"} <= set(header):
+            continue
+        row = dict(zip(header, cells))
+        if not row.get("hallazgo", "").startswith("<"):
+            row["_line"] = str(n)
+            current["hallazgos"].append(row)
+    return [s for s in sessions if s["objetivo"] and not s["objetivo"].startswith("<")]
+
+
+def _date_issue(value: str, who: str, where: str) -> Issue | None:
+    m = DATE_RE.match(value.strip())
+    try:
+        day = dt.date.fromisoformat(m.group(1)) if m else None
+    except ValueError:
+        day = None
+    if day is None:
+        return Issue("error", "M014", f"{who}: fecha inválida {value!r} (formato AAAA-MM-DD).", where)
+    if day > dt.date.today():
+        return Issue("error", "M015", f"{who}: fecha en el futuro ({value}).", where)
+    return None
+
+
+def exploratory_issues(folder: Path, bug_ids: set[str]) -> list[Issue]:
+    issues: list[Issue] = []
+    for ses in parse_sessions(folder):
+        where = f"06-exploratoria.md:{ses['line']}"
+        if (issue := _date_issue(ses["fecha"], f"Sesión {ses['id']}", where)):
+            issues.append(issue)
+        if not re.match(r"^\d+", ses["duracion"]):
+            issues.append(Issue("warning", "M061", f"Sesión {ses['id']}: falta la duración en minutos.", where))
+        if not ses["hallazgos"]:
+            issues.append(Issue("warning", "M062", f"Sesión {ses['id']}: no tiene hallazgos (si no hubo, anotá uno 'Sin acción' con lo que se cubrió).", where))
+        for h in ses["hallazgos"]:
+            hw = f"06-exploratoria.md:{h['_line']}"
+            tipo = FINDING_TYPES.get(h.get("tipo", "").strip().lower())
+            destino = h.get("destino", "").strip()
+            label = f"Sesión {ses['id']}, hallazgo {h.get('#', '?')}"
+            if tipo is None:
+                issues.append(Issue("error", "M063", f"{label}: tipo inválido {h.get('tipo')!r} (Bug, Escenario nuevo, Pregunta o Sin acción).", hw))
+            elif tipo == "Bug" and destino not in bug_ids:
+                issues.append(Issue("error", "M064", f"{label}: el bug {destino or '(vacío)'} no está en 04-bugs.md.", hw))
+            elif tipo == "Escenario nuevo" and not norm_id(destino.split()[0] if destino else ""):
+                issues.append(Issue("error", "M065", f"{label}: un escenario nuevo necesita un ID propuesto US<n>-S<nn> en Destino.", hw))
+            elif tipo in ("Pregunta", "Sin acción") and destino.lower() in NO_VALUE:
+                issues.append(Issue("error", "M066", f"{label}: escribí la pregunta o el motivo en Destino.", hw))
+    return issues
+
+
 def cmd_check(folder: Path) -> list[Issue]:
     issues: list[Issue] = []
     if not (folder / "02-casos.md").exists():
@@ -279,23 +361,19 @@ def cmd_check(folder: Path) -> list[Issue]:
         issues.append(Issue("warning", "M007", "No hay casos con ID válido todavía."))
 
     bug_ids = {b.get("bug", "").strip() for b in bugs}
-    today = dt.date.today()
     last_run: dict[str, str] = {}
     for r in runs:
         where = f"03-ejecucion.md:{r['_line']}"
         sid = norm_id(r.get("id", ""))
         if sid is None or sid not in known:
             issues.append(Issue("error", "M010", f"La ejecución apunta a un caso inexistente: {r.get('id')!r}.", where))
-        fecha = r.get("fecha", "").strip()
-        m = DATE_RE.match(fecha)
-        try:
-            day = dt.date.fromisoformat(m.group(1)) if m else None
-        except ValueError:
-            day = None
-        if day is None:
-            issues.append(Issue("error", "M014", f"{sid or r.get('id')}: fecha inválida {fecha!r} (formato AAAA-MM-DD).", where))
-        elif day > today:
-            issues.append(Issue("error", "M015", f"{sid or r.get('id')}: fecha en el futuro ({fecha}).", where))
+        if (issue := _date_issue(r.get("fecha", ""), str(sid or r.get("id")), where)):
+            issues.append(issue)
+        # columnas opcionales: si la tabla las tiene, se esperan completas
+        if "versión" in r and r["versión"].strip().lower() in NO_VALUE:
+            issues.append(Issue("warning", "M017", f"{sid or r.get('id')}: falta la versión probada.", where))
+        if "ejecutado por" in r and r["ejecutado por"].strip().lower() in NO_VALUE:
+            issues.append(Issue("warning", "M018", f"{sid or r.get('id')}: falta quién ejecutó.", where))
         for ev in re.split(r"[,\s]+", r.get("evidencia", "").strip()):
             if ev.lower() in NO_VALUE or ev.startswith(("http://", "https://")):
                 continue
@@ -325,6 +403,7 @@ def cmd_check(folder: Path) -> list[Issue]:
         if b.get("estado", "").lower() in CLOSED_STATES and sid and last_run.get(sid) == "falla":
             issues.append(Issue("error", "M023", f"Bug {b.get('bug')} está {b.get('estado')} pero la última ejecución de {sid} falla: falta el re-test que lo respalde.", where))
 
+    issues += exploratory_issues(folder, bug_ids)
     issues += secret_issues(folder)
     issues += verdict_issues(folder)
     return issues
@@ -493,9 +572,22 @@ def suggest_verdict(estado: dict[str, str], prioridad: dict[str, str], open_bug_
     return "APTO" if estado else "SIN CASOS"
 
 
-def metrics(folder: Path) -> dict:
-    cases, runs, bugs = load(folder)
+def cycles_of(runs: list[dict]) -> list[str]:
+    seen: list[str] = []
+    for r in runs:
+        c = r.get("ciclo", "").strip()
+        if c and c not in seen:
+            seen.append(c)
+    return seen
+
+
+def metrics(folder: Path, ciclo: str | None = None) -> dict:
+    cases, all_runs, bugs = load(folder)
     ids = {norm_id(c["id"]): c for c in cases if norm_id(c.get("id", ""))}
+    ciclos = cycles_of(all_runs)
+    if ciclo is not None and ciclo not in ciclos:
+        raise SystemExit(f"No hay ejecuciones del ciclo {ciclo!r}. Ciclos: {', '.join(ciclos) or 'ninguno'}.")
+    runs = [r for r in all_runs if ciclo is None or r.get("ciclo", "").strip() == ciclo]
     last: dict[str, str] = {}
     for r in runs:  # la última ejecución de cada caso es la que vale
         sid = norm_id(r.get("id", ""))
@@ -514,7 +606,37 @@ def metrics(folder: Path) -> dict:
                                 [b.get("severidad", "") for b in open_bugs])
 
     por_capa = {l: sum(1 for c in ids.values() if c.get("capa", "").lower().strip("@ ") == l) for l in LAYERS}
+    por_ciclo: dict[str, dict[str, str]] = {sid: {} for sid in ids}
+    resumen_ciclos = []
+    for c in ciclos:
+        rows = [r for r in all_runs if r.get("ciclo", "").strip() == c]
+        last_c: dict[str, str] = {}
+        for r in rows:
+            sid = norm_id(r.get("id", ""))
+            res = RESULTS.get(r.get("resultado", "").strip().lower())
+            if sid in ids and res:
+                last_c[sid] = res
+        for sid, res in last_c.items():
+            por_ciclo[sid][c] = res
+        fechas = sorted(r.get("fecha", "")[:10] for r in rows if r.get("fecha"))
+        versiones = sorted({r.get("versión", "").strip() for r in rows} - {"", "-"})
+        resumen_ciclos.append({
+            "ciclo": c, "casos": len(last_c), "pasa": sum(v == "Pasa" for v in last_c.values()),
+            "falla": sum(v == "Falla" for v in last_c.values()), "bloqueado": sum(v == "Bloqueado" for v in last_c.values()),
+            "versiones": versiones, "desde": fechas[0] if fechas else "", "hasta": fechas[-1] if fechas else "",
+        })
+    sesiones = parse_sessions(folder)
+    hallazgos = [h for ses in sesiones for h in ses["hallazgos"]]
+    exploratoria = {
+        "sesiones": len(sesiones),
+        "minutos": sum(int(m.group()) for ses in sesiones if (m := re.match(r"\d+", ses["duracion"]))),
+        "hallazgos_por_tipo": {t: sum(1 for h in hallazgos if FINDING_TYPES.get(h.get("tipo", "").strip().lower()) == t)
+                               for t in ("Bug", "Escenario nuevo", "Pregunta", "Sin acción")},
+        "escenarios_propuestos": [h.get("destino", "").split()[0] for h in hallazgos
+                                  if FINDING_TYPES.get(h.get("tipo", "").strip().lower()) == "Escenario nuevo" and h.get("destino")],
+    }
     return {
+        "ciclo": ciclo, "ciclos": resumen_ciclos, "por_ciclo": por_ciclo, "exploratoria": exploratoria,
         "total": total, "por_capa": por_capa, "resultados": count,
         "ejecucion_pct": round(100 * ejecutados / total, 1) if total else 0.0,
         "pasa_pct": round(100 * count["Pasa"] / ejecutados, 1) if ejecutados else 0.0,
@@ -526,8 +648,9 @@ def metrics(folder: Path) -> dict:
 def metrics_markdown(m: dict) -> str:
     r = m["resultados"]
     s = m["bugs_abiertos_por_severidad"]
+    alcance = f"ciclo **{m['ciclo']}**" if m.get("ciclo") else "última ejecución de cada caso"
     lines = [
-        f"_Actualizado: {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} por `qa_manual.py report`._",
+        f"_Actualizado: {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} por `qa_manual.py report` · {alcance}._",
         "",
         "| Métrica | Valor |",
         "|---|---|",
@@ -544,11 +667,28 @@ def metrics_markdown(m: dict) -> str:
         "|---|---|",
     ]
     lines += [f"| {sid} | {res} |" for sid, res in m["estado_por_caso"].items()]
+    if m["ciclos"]:
+        names = [c["ciclo"] for c in m["ciclos"]]
+        lines += ["", "**Ciclos**", "", "| Ciclo | Versión | Fechas | Casos ejecutados | Pasa / Falla / Bloqueado |", "|---|---|---|---|---|"]
+        for c in m["ciclos"]:
+            fechas = c["desde"] if c["desde"] == c["hasta"] else f"{c['desde']} a {c['hasta']}"
+            lines.append(f"| {c['ciclo']} | {', '.join(c['versiones']) or '—'} | {fechas or '—'} | {c['casos']} | {c['pasa']} / {c['falla']} / {c['bloqueado']} |")
+        lines += ["", "| ID | " + " | ".join(names) + " |", "|---|" + "---|" * len(names)]
+        for sid, per in m["por_ciclo"].items():
+            lines.append(f"| {sid} | " + " | ".join(per.get(n, "—") for n in names) + " |")
+    e = m["exploratoria"]
+    if e["sesiones"]:
+        t = e["hallazgos_por_tipo"]
+        lines += ["", "**Prueba exploratoria**", "",
+                  f"- {e['sesiones']} {'sesión' if e['sesiones'] == 1 else 'sesiones'}, {e['minutos']} minutos.",
+                  f"- Hallazgos: Bug {t['Bug']} · Escenario nuevo {t['Escenario nuevo']} · Pregunta {t['Pregunta']} · Sin acción {t['Sin acción']}."]
+        if e["escenarios_propuestos"]:
+            lines.append(f"- Escenarios propuestos para sdd: {', '.join(e['escenarios_propuestos'])} (sumarlos a la Test Strategy con `/speckit-qa-impact`).")
     return "\n".join(lines)
 
 
-def cmd_report(folder: Path) -> dict:
-    m = metrics(folder)
+def cmd_report(folder: Path, ciclo: str | None = None) -> dict:
+    m = metrics(folder, ciclo)
     report = folder / "05-reporte.md"
     text = report.read_text(encoding="utf-8") if report.exists() else f"# Reporte\n\n## Métricas\n\n{MARK_START}\n{MARK_END}\n"
     if MARK_START not in text or MARK_END not in text:
@@ -582,6 +722,7 @@ def main(argv: list[str] | None = None) -> int:
     ps.add_argument("--pasos", action="store_true", help="pisar también precondiciones, pasos y resultado esperado")
     pr = sub.add_parser("report", help="calcular métricas y actualizar 05-reporte.md")
     pr.add_argument("carpeta", type=Path)
+    pr.add_argument("--ciclo", help="calcular solo con las ejecuciones de este ciclo")
     pr.add_argument("--json", action="store_true")
     a = p.parse_args(argv)
 
@@ -607,7 +748,7 @@ def main(argv: list[str] | None = None) -> int:
             for i in issues:
                 print(f"  [{i.level}] {i.code} {i.message} {('(' + i.where + ')') if i.where else ''}")
         return 1 if any(i.level == "error" for i in issues) else 0
-    m = cmd_report(a.carpeta)
+    m = cmd_report(a.carpeta, a.ciclo)
     print(json.dumps(m, ensure_ascii=False, indent=2) if a.json else metrics_markdown(m))
     return 0
 
