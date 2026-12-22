@@ -78,6 +78,7 @@
         <version>3.7.0</version>
         <configuration>
           <groups>${groups}</groups>
+          <argLine>-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8</argLine>
           <!-- El reporte XML usa el @DisplayName (que lleva el ID @US<n>-S<nn>) en vez del nombre del método -->
           <statelessTestsetReporter implementation="org.apache.maven.plugin.surefire.extensions.junit5.JUnit5Xml30StatelessReporter">
             <usePhrasedTestSuiteClassName>true</usePhrasedTestSuiteClassName>

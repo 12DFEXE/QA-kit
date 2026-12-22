@@ -1,9 +1,13 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Playwright;
 using QaKit.Tests.Config;
 
 namespace QaKit.Tests.Support;
 
-/// <summary>Un navegador por clase de test; cada test abre su propio contexto aislado.</summary>
+/// <summary>
+/// Un navegador por clase de test. Cada test corre en su propio contexto aislado, que se cierra
+/// siempre al terminar. Si el test falla, guarda captura y trace en reports/evidence/&lt;test&gt;/.
+/// </summary>
 public sealed class BrowserFixture : IAsyncLifetime
 {
     private IPlaywright? _playwright;
@@ -15,10 +19,30 @@ public sealed class BrowserFixture : IAsyncLifetime
         Browser = await _playwright.Chromium.LaunchAsync(new() { Headless = TestEnv.Headless });
     }
 
-    public async Task<IPage> NewPageAsync()
+    /// <summary>Ejecuta el cuerpo del test con una página nueva. Uso: await browser.RunAsync(async page => { ... });</summary>
+    public async Task RunAsync(Func<IPage, Task> body, [CallerMemberName] string testName = "")
     {
         var context = await Browser.NewContextAsync(new() { BaseURL = TestEnv.UiBaseUrl });
-        return await context.NewPageAsync();
+        context.SetDefaultTimeout(15_000); // un elemento que no aparece en 15 s es una falla, no una espera
+        await context.Tracing.StartAsync(new() { Screenshots = true, Snapshots = true });
+        var page = await context.NewPageAsync();
+        try
+        {
+            await body(page);
+            await context.Tracing.StopAsync();
+        }
+        catch
+        {
+            var dir = Evidence.DirFor(testName);
+            try { await page.ScreenshotAsync(new() { Path = Path.Combine(dir, "screenshot.png"), FullPage = true }); }
+            catch (PlaywrightException) { /* la página pudo haberse cerrado */ }
+            await context.Tracing.StopAsync(new() { Path = Path.Combine(dir, "trace.zip") });
+            throw;
+        }
+        finally
+        {
+            await context.CloseAsync();
+        }
     }
 
     public async Task DisposeAsync()

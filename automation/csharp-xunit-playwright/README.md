@@ -16,7 +16,11 @@ dotnet test --logger "trx;LogFileName=results.trx" --results-directory ../report
 
 **Estructura:** `Config` (variables de entorno), `Api` (clientes de API), `Pages` (page objects), `Support` (fixture del navegador y nombres de Trait), `Tests/Api` y `Tests/E2E`.
 
-**Nuevo test:** `[Fact(DisplayName = "@US<n>-S<nn> ...")]` + `[Trait(Layer.Name, Layer.Api), Trait(Scenario.Name, "US<n>-S<nn>")]`.
+**Nuevo test:** `[Fact(DisplayName = "@US<n>-S<nn> ...")]` + `[Trait(Layer.Name, Layer.Api), Trait(Scenario.Name, "US<n>-S<nn>")]`. Los E2E se escriben como `=> browser.RunAsync(async page => { ... })`.
+
+**Regla del kit:** `Guard/QaRuleTests` falla si un test no tiene un único ID y una única capa, si el `DisplayName` no coincide con el ID o si la capa no coincide con la carpeta. Corre en cada `dotnet test` completo (`--filter "Layer=guard"` para correrlo solo).
+
+**Evidencia al fallar:** E2E guarda captura y trace en `reports/evidence/<test>/`, y cada contexto del navegador se cierra siempre. API escribe el request y la response en la salida del test, con `Authorization` y `Cookie` ocultos.
 
 **Configuración:** `UI_BASE_URL`, `API_BASE_URL` y `HEADLESS=false`. Los secretos van en variables de entorno, nunca en el repo.
 

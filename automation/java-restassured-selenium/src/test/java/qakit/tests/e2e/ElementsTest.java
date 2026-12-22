@@ -20,10 +20,10 @@ class ElementsTest extends BaseE2ETest {
         AddRemovePage page = new AddRemovePage(driver).open();
 
         page.addElement();
-        assertEquals(1, page.deleteButtons().size());
+        assertEquals(1, page.deleteButtonCount(1));
 
         page.deleteFirst();
-        assertEquals(0, page.deleteButtons().size());
+        assertEquals(0, page.deleteButtonCount(0));
     }
 
     @Test
@@ -34,6 +34,6 @@ class ElementsTest extends BaseE2ETest {
 
         page.select("Option 2");
 
-        assertEquals("2", page.selectedValue());
+        assertEquals("2", page.selectedValue("2"));
     }
 }

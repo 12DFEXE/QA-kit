@@ -16,7 +16,11 @@ npm run report                # abre el reporte HTML
 
 **Estructura:** `src/config` (variables de entorno), `src/api` (clientes de API), `src/pages` (page objects), `tests/api` y `tests/e2e` (un proyecto de Playwright por capa).
 
-**Nuevo test:** `test('@US<n>-S<nn> descripción', { tag: '@api' }, ...)` dentro de la carpeta de su capa. El ID va en el título para que aparezca en el reporte JUnit, que lee `sdd verify`.
+**Nuevo test:** importar `test` y `expect` desde `src/fixtures` (no desde `@playwright/test`) y escribir `test('@US<n>-S<nn> descripción', { tag: '@api' }, async ({ posts }) => ...)` en la carpeta de su capa. Los page objects y clientes llegan como fixtures.
+
+**Regla del kit:** `src/fixtures.ts` hace fallar cualquier test cuyo título no empiece con un único ID, que no tenga exactamente una capa o cuya capa no coincida con su carpeta.
+
+**Evidencia al fallar:** captura y trace (`npx playwright show-trace`) en `reports/artifacts`. En API, el trace incluye el request y la response.
 
 **Configuración:** `UI_BASE_URL`, `API_BASE_URL` y `HEADLESS=false` (para ver el navegador). Los secretos van en variables de entorno, nunca en el repo.
 

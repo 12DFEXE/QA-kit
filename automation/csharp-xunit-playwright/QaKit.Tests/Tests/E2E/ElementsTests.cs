@@ -1,4 +1,3 @@
-using Microsoft.Playwright;
 using QaKit.Tests.Pages;
 using QaKit.Tests.Support;
 using static Microsoft.Playwright.Assertions;
@@ -10,9 +9,8 @@ public sealed class ElementsTests(BrowserFixture browser) : IClassFixture<Browse
 {
     [Fact(DisplayName = "@US1-S03 agregar y borrar un elemento")]
     [Trait(Layer.Name, Layer.E2E), Trait(Scenario.Name, "US1-S03")]
-    public async Task AddAndRemoveElement()
+    public Task AddAndRemoveElement() => browser.RunAsync(async page =>
     {
-        var page = await browser.NewPageAsync();
         var addRemove = new AddRemovePage(page);
         await addRemove.OpenAsync();
 
@@ -21,18 +19,17 @@ public sealed class ElementsTests(BrowserFixture browser) : IClassFixture<Browse
 
         await addRemove.DeleteFirstAsync();
         await Expect(addRemove.DeleteButtons).ToHaveCountAsync(0);
-    }
+    });
 
     [Fact(DisplayName = "@US1-S04 elegir una opción del dropdown la deja seleccionada")]
     [Trait(Layer.Name, Layer.E2E), Trait(Scenario.Name, "US1-S04")]
-    public async Task SelectDropdownOption()
+    public Task SelectDropdownOption() => browser.RunAsync(async page =>
     {
-        var page = await browser.NewPageAsync();
         var dropdown = new DropdownPage(page);
         await dropdown.OpenAsync();
 
         await dropdown.SelectAsync("Option 2");
 
         await Expect(dropdown.Dropdown).ToHaveValueAsync("2");
-    }
+    });
 }

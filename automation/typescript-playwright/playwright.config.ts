@@ -3,7 +3,9 @@ import { env } from './src/config/env';
 
 /**
  * Un proyecto por capa: cada escenario vive en una sola capa (api o e2e),
- * según la Test Strategy. El ID @US<n>-S<nn> va como tag del test.
+ * según la Test Strategy. El ID @US<n>-S<nn> va al inicio del título y la capa
+ * como tag; src/fixtures.ts hace fallar el test si no se cumple.
+ * Evidencia al fallar: trace (incluye requests y responses de API) y captura en reports/artifacts.
  */
 export default defineConfig({
   testDir: './tests',
@@ -21,7 +23,7 @@ export default defineConfig({
     {
       name: 'api',
       testDir: './tests/api',
-      use: { baseURL: env.apiBaseUrl },
+      use: { baseURL: env.apiBaseUrl, trace: 'retain-on-failure' },
     },
     {
       name: 'e2e',

@@ -1,10 +1,10 @@
 package qakit.pages;
 
-import java.util.List;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
-import org.openqa.selenium.WebElement;
+import org.openqa.selenium.support.ui.ExpectedConditions;
 import qakit.config.TestEnv;
+import qakit.support.Waits;
 
 /** Page object de /add_remove_elements/. */
 public final class AddRemovePage {
@@ -20,18 +20,20 @@ public final class AddRemovePage {
 
     public AddRemovePage open() {
         driver.get(TestEnv.uiBaseUrl() + "/add_remove_elements/");
+        Waits.on(driver).until(ExpectedConditions.elementToBeClickable(ADD_BUTTON));
         return this;
     }
 
     public void addElement() {
-        driver.findElement(ADD_BUTTON).click();
+        Waits.on(driver).until(ExpectedConditions.elementToBeClickable(ADD_BUTTON)).click();
     }
 
     public void deleteFirst() {
-        deleteButtons().getFirst().click();
+        Waits.on(driver).until(ExpectedConditions.elementToBeClickable(DELETE_BUTTONS)).click();
     }
 
-    public List<WebElement> deleteButtons() {
-        return driver.findElements(DELETE_BUTTONS);
+    /** Cantidad de botones "Delete", esperando (hasta 15 s) a que sea la esperada. */
+    public int deleteButtonCount(int expected) {
+        return Waits.eventually(driver, d -> d.findElements(DELETE_BUTTONS).size(), expected);
     }
 }

@@ -8,7 +8,7 @@ Uso:
 
 import pytest
 
-from qakit import config
+from qakit import config, qa_rule
 from qakit.api.posts_client import PostsClient
 
 
@@ -22,11 +22,19 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    # El ID del escenario viaja al reporte JUnit como <property name="scenario" value="US1-S01"/>
+    # Regla del kit: un ID y una capa por test. Si algún test la rompe, la corrida no arranca.
+    errors = []
     for item in items:
-        marker = item.get_closest_marker("scenario")
-        if marker:
-            item.user_properties.append(("scenario", marker.args[0]))
+        ids = [m.args[0] if m.args else "" for m in item.iter_markers("scenario")]
+        layers = sorted({layer for layer in qa_rule.LAYERS if item.get_closest_marker(layer)})
+        parts = item.path.relative_to(config.rootpath).parts
+        folder = parts[1] if len(parts) > 2 and parts[0] == "tests" else None
+        errors += [f"{item.nodeid}: {e}" for e in qa_rule.violations(ids, layers, folder)]
+        # El ID viaja al reporte JUnit como <property name="scenario" value="US1-S01"/>
+        if ids:
+            item.user_properties.append(("scenario", ids[0]))
+    if errors:
+        raise pytest.UsageError("Regla del kit QA:\n - " + "\n - ".join(errors))
 
     wanted = config.getoption("--scenario")
     if not wanted:

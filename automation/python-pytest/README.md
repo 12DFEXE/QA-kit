@@ -17,6 +17,10 @@ uv run pytest --scenario=@US1-S03        # con @ usar "=" (pytest toma "@x" suel
 
 **Nuevo test:** `pytestmark = pytest.mark.api` en el módulo y `@pytest.mark.scenario("US<n>-S<nn>")` en cada test.
 
+**Regla del kit:** si un test no tiene un único `scenario` y una única capa, o si la capa no coincide con su carpeta, pytest no arranca y lista los errores (`qakit/qa_rule.py`).
+
+**Evidencia al fallar:** captura y trace de Playwright en `reports/artifacts`. API registra el request y la response en el log, que pytest muestra cuando el test falla. `Authorization` y `Cookie` quedan ocultos.
+
 **Configuración:** `UI_BASE_URL`, `API_BASE_URL` y `HEADLESS=false`. Los secretos van en variables de entorno, nunca en el repo.
 
 **Reportes:** `reports/junit.xml`. Cada caso lleva `<property name="scenario" value="US<n>-S<nn>"/>`, que lee `sdd verify`.

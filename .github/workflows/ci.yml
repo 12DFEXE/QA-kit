@@ -46,6 +46,13 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm test
+      - name: Subir evidencia de fallos
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-typescript-playwright
+          path: automation/typescript-playwright/reports/artifacts
+          if-no-files-found: ignore
       - name: Verificar escenarios (sdd)
         if: always()
         working-directory: .
@@ -67,6 +74,13 @@ jobs:
       - run: dotnet build
       - run: pwsh bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
       - run: dotnet test --no-build --logger "trx;LogFileName=results.trx" --results-directory ../reports
+      - name: Subir evidencia de fallos
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-csharp-xunit-playwright
+          path: automation/csharp-xunit-playwright/reports/evidence
+          if-no-files-found: ignore
       - name: Verificar escenarios (sdd)
         if: always()
         working-directory: .
@@ -88,6 +102,13 @@ jobs:
           java-version: "21"
           cache: maven
       - run: ./mvnw -B test
+      - name: Subir evidencia de fallos
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-java-restassured-selenium
+          path: automation/java-restassured-selenium/target/evidence
+          if-no-files-found: ignore
       - name: Verificar escenarios (sdd)
         if: always()
         working-directory: .
@@ -107,6 +128,13 @@ jobs:
       - run: uv sync
       - run: uv run playwright install --with-deps chromium
       - run: uv run pytest
+      - name: Subir evidencia de fallos
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-python-pytest
+          path: automation/python-pytest/reports/artifacts
+          if-no-files-found: ignore
       - name: Verificar escenarios (sdd)
         if: always()
         working-directory: .

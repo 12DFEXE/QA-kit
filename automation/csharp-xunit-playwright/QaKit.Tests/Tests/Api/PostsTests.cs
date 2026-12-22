@@ -2,13 +2,14 @@ using System.Net;
 using System.Net.Http.Json;
 using QaKit.Tests.Api;
 using QaKit.Tests.Support;
+using Xunit.Abstractions;
 
 namespace QaKit.Tests.Tests.Api;
 
 /// <summary>US1 · API de posts</summary>
-public sealed class PostsTests : IDisposable
+public sealed class PostsTests(ITestOutputHelper output) : IDisposable
 {
-    private readonly PostsClient _posts = new();
+    private readonly PostsClient _posts = new(output);
 
     [Fact(DisplayName = "@US1-S01 obtener un post existente devuelve el recurso completo")]
     [Trait(Layer.Name, Layer.Api), Trait(Scenario.Name, "US1-S01")]

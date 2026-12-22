@@ -15,7 +15,9 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-ra --junitxml=reports/junit.xml"
+# Evidencia al fallar: captura y trace de Playwright en reports/artifacts; requests/responses en el log del test
+addopts = "-ra --junitxml=reports/junit.xml --screenshot only-on-failure --tracing retain-on-failure --output reports/artifacts"
+log_level = "INFO"
 markers = [
     "api: escenario cuya capa (según la Test Strategy) es API",
     "e2e: escenario cuya capa (según la Test Strategy) es E2E",
