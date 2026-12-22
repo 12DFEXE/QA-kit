@@ -8,13 +8,13 @@ especificaciones, prueba manual por historia y plantillas de automatización en 
 | Carpeta | Para qué sirve | Herramienta principal |
 |---|---|---|
 | [onboarding/](onboarding/) | Leer los repos de una empresa nueva y armar el mapa para QA | `qa_onboard.py` + comando `/qa-onboard` |
-| [sdd/](sdd/) | Extensión de QA para GitHub Spec Kit: etapas `impact`, `bdd`, `gate`, `verify` | `specify extension add` + `qa_check.py` |
+| [sdd/](sdd/) | Extensión de QA para GitHub Spec Kit: etapas `review`, `impact`, `bdd`, `tasks`, `gate`, `verify` y `report` | `specify extension add` + `qa_check.py` |
 | [manual/](manual/) | Workspace de prueba manual por historia: análisis, casos, ejecución, bugs y reporte | `qa_manual.py` |
 | [automation/](automation/) | Plantillas de automatización: TypeScript, C#, Java y Python | Playwright, xUnit, REST Assured, Selenium, pytest |
 
 ## Orden de uso
 
-1. **onboarding**: `qa_onboard.py <repos>` + `/qa-onboard` → `qa-map/mapa-qa.md`, con el sistema, los riesgos y el stack sugerido.
+1. **onboarding**: `qa_onboard.py <repos>` + `/qa-onboard` → `qa-map/mapa-qa.md`, con el sistema, los riesgos, el stack sugerido y los comandos del kit para arrancar en cada repo. Al volver a correrlo, el mapa muestra qué cambió.
 2. **sdd**: por cada historia, `/speckit-qa-review` revisa la spec, `/speckit-qa-impact` arma la Test Strategy, `/speckit-qa-bdd` escribe los escenarios, `/speckit-qa-tasks` suma las tareas de automatización y `/speckit-qa-gate` aprueba la historia antes de implementar.
 3. **automation**: automatizar los escenarios en su capa, con el stack del proyecto. El ID va en el nombre del test.
 4. **manual**: `qa_manual.py new --features specs/<feature>/qa` para lo que se prueba a mano. Después `check` y `report`; `summary` junta todas las historias y `--html` exporta para compartir.

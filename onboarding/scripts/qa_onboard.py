@@ -501,7 +501,121 @@ def _cell(text: str) -> str:
     return str(text).replace("|", "\\|").replace("\n", " ")
 
 
-def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None = None) -> str:
+def repo_alerts(r: dict) -> list[tuple[str, str]]:
+    """(clave, texto) de cada alerta del repo. La clave sirve para comparar corridas: no cambia si solo se mueve una línea."""
+    r = normalize(r)
+    out: list[tuple[str, str]] = []
+    if r["archivos_de_test"] == 0:
+        out.append(("sin-tests", "sin archivos de test detectados."))
+    if not r["ci"]:
+        out.append(("sin-ci", "sin pipeline de CI detectado."))
+    elif not r["ci_corre_tests"]:
+        out.append(("ci-sin-tests", "el CI no corre ningún test (no se encontró `npm test`, `dotnet test`, `mvn test`, "
+                                    "`pytest`, `playwright test` ni similares; pueden estar en un script aparte: confirmarlo)."))
+    for gap in layer_gaps(r):
+        out.append((f"capa:{gap}", f"{gap}."))
+    for pr in r["proyectos"]:
+        if sum(pr["tests_por_capa"].values()) == 0 and pr["frameworks_app"]:
+            out.append((f"proyecto-sin-tests:{pr['carpeta']}", f" · `{pr['carpeta']}`: proyecto con código de aplicación y sin tests."))
+    if not r["readme"]:
+        out.append(("sin-readme", "sin README."))
+    secrets = r["git"].get("secretos_en_git") if r["git"] else r["posibles_secretos_versionados"]
+    for f in secrets or []:
+        out.append((f"secreto-archivo:{f}", f"posible secreto versionado (no se leyó): `{f}`. Avisar al equipo."))
+    all_hits = r["posibles_secretos_en_contenido"]
+    real = [h for h in all_hits if not h.endswith(", en un test)")]
+    fake = [h for h in all_hits if h.endswith(", en un test)")]
+    for hits, key, what, tail in ((real, "secreto-contenido", "posibles secretos escritos en archivos versionados (no se copió el valor)",
+                                   " Revisarlos con el equipo y rotarlos si son reales."),
+                                  (fake, "secreto-en-test", "valores con forma de secreto en tests, probablemente datos de prueba (confirmar)", "")):
+        if hits:
+            more = f" y {len(hits) - 10} más" if len(hits) > 10 else ""
+            files = sorted({h.rsplit(":", 1)[0] for h in hits})
+            out.append((f"{key}:{','.join(files)}", f"{what}: {', '.join(f'`{h}`' for h in hits[:10])}{more}.{tail}"))
+    if r["recortado"]:
+        out.append(("recortado", f"el repo tiene más de {MAX_FILES:,} archivos y el recorrido se cortó; el inventario está incompleto.".replace(",", ".")))
+    return out
+
+
+DEFAULTS = {"archivos_de_test": 0, "ci": [], "ci_corre_tests": [], "proyectos": [], "readme": True, "git": {},
+            "posibles_secretos_versionados": [], "posibles_secretos_en_contenido": [], "recortado": False,
+            "frameworks_app": [], "frameworks_test": [], "specs_api": [], "lenguajes": {}, "tests_por_capa": None}
+
+
+def normalize(r: dict) -> dict:
+    """Completa los campos que no tenía un inventario de una versión anterior del script."""
+    r = {**DEFAULTS, **r}
+    if not r["tests_por_capa"]:
+        r["tests_por_capa"] = {"unit": 0, "api": 0, "e2e": 0}
+    return r
+
+
+def compare(previous: dict, repos: list[dict]) -> list[str]:
+    """Líneas de la sección de cambios contra un inventario anterior."""
+    old = {r["nombre"]: normalize(r) for r in previous.get("repos", [])}
+    new = {r["nombre"]: r for r in repos}
+    lines: list[str] = []
+    for name in sorted(set(new) - set(old)):
+        lines.append(f"- **{name}**: repo nuevo en el inventario.")
+    for name in sorted(set(old) - set(new)):
+        lines.append(f"- **{name}**: ya no está en el inventario (¿se dejó de analizar o se archivó?).")
+    for name in sorted(set(new) & set(old)):
+        a, b = old[name], normalize(new[name])
+        changes = []
+        if a["archivos_de_test"] != b["archivos_de_test"] or a["tests_por_capa"] != b["tests_por_capa"]:
+            per = ", ".join(f"{l} {b['tests_por_capa'][l] - a['tests_por_capa'][l]:+d}" for l in LAYERS
+                            if b["tests_por_capa"][l] != a["tests_por_capa"][l])
+            changes.append(f"tests {a['archivos_de_test']} → {b['archivos_de_test']}" + (f" ({per})" if per else ""))
+        if bool(a["ci"]) != bool(b["ci"]):
+            changes.append("ahora tiene CI" if b["ci"] else "ya no tiene CI")
+        added = sorted(set(b["ci_corre_tests"]) - set(a["ci_corre_tests"]))
+        removed = sorted(set(a["ci_corre_tests"]) - set(b["ci_corre_tests"]))
+        if added:
+            changes.append(f"el CI ahora corre {', '.join(f'`{c}`' for c in added)}")
+        if removed:
+            changes.append(f"el CI ya no corre {', '.join(f'`{c}`' for c in removed)}")
+        prev_keys = {k for k, _ in repo_alerts(a)}
+        cur = repo_alerts(b)
+        cur_keys = {k for k, _ in cur}
+        resolved = [t for k, t in repo_alerts(a) if k not in cur_keys]
+        for c in changes:
+            lines.append(f"- **{name}**: {c}.")
+        for k, t in cur:
+            if k not in prev_keys:
+                lines.append(f"- **{name}**{'' if t.startswith(' · ') else ': '}alerta nueva: {t.lstrip(' · ')}")
+        for t in resolved:
+            lines.append(f"- **{name}**{'' if t.startswith(' · ') else ': '}resuelto: {t.lstrip(' · ')}")
+    return lines or ["Sin cambios."]
+
+
+STACK_DIRS = ("typescript-playwright", "csharp-xunit-playwright", "java-restassured-selenium", "python-pytest")
+
+
+def start_commands(repos: list[dict]) -> list[str]:
+    """Comandos del kit para arrancar en cada repo (y en cada proyecto de un monorepo). Las prioridades las decide QA."""
+    lines = ["### Para arrancar (comandos del kit)", "",
+             f"Con `QA_KIT_HOME` apuntando al kit (en esta máquina: `{Path(__file__).resolve().parents[2]}`). "
+             "Los stacks traen tests de ejemplo contra la demo-app del kit: reemplazalos por los del repo. "
+             "En el `.gitignore` del repo tienen que estar `.env` y `.env.*` (salvo `.env.example`): las credenciales van solo en variables de entorno.", ""]
+    for r in repos:
+        targets = [(f"{r['nombre']}/{pr['carpeta']}", Path(r["ruta"]) / pr["carpeta"], pr["stack_sugerido"]) for pr in r["proyectos"]] \
+            or [(r["nombre"], Path(r["ruta"]), suggest_stack(r))]
+        for label, path, stack in targets:
+            dest = path.as_posix()
+            lines += [f"**{label}** · stack `{stack}`", "", "```bash"]
+            if stack in STACK_DIRS:
+                lines += [f'cp -r "$QA_KIT_HOME/automation/{stack}" "{dest}/qa/{stack}"',
+                          f'cp -r "$QA_KIT_HOME/automation/contracts" "{dest}/qa/contracts"   # los stacks buscan <stack>/../contracts',
+                          f'cp "{dest}/qa/{stack}/.env.example" "{dest}/qa/{stack}/.env"   # completar QA_USER / QA_PASSWORD; no se commitea']
+            else:
+                lines.append("# stack a definir: el lenguaje del repo no tiene stack propio en el kit; para API sirve cualquiera de los 4")
+            lines += [f'cd "{dest}" && specify extension add --dev "$QA_KIT_HOME/sdd"   # si el repo usa Spec Kit',
+                      f'python "$QA_KIT_HOME/manual/scripts/qa_manual.py" new US1 "<primera historia>" --root "{dest}/qa/manual"',
+                      "```", ""]
+    return lines
+
+
+def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None = None, previous: dict | None = None) -> str:
     today = dt.date.today().isoformat()
     lines = [
         "# Mapa de QA",
@@ -522,38 +636,11 @@ def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None =
             f"{'sí' if r['contenedores_infra'] else '—'} | `{suggest_stack(r)}` |"
         )
 
-    alerts = []
-    for r in repos:
-        if r["archivos_de_test"] == 0:
-            alerts.append(f"- **{r['nombre']}**: sin archivos de test detectados.")
-        if not r["ci"]:
-            alerts.append(f"- **{r['nombre']}**: sin pipeline de CI detectado.")
-        elif not r["ci_corre_tests"]:
-            alerts.append(f"- **{r['nombre']}**: el CI no corre ningún test (no se encontró `npm test`, `dotnet test`, `mvn test`, "
-                          f"`pytest`, `playwright test` ni similares; pueden estar en un script aparte: confirmarlo).")
-        for gap in layer_gaps(r):
-            alerts.append(f"- **{r['nombre']}**: {gap}.")
-        for pr in r["proyectos"]:
-            if sum(pr["tests_por_capa"].values()) == 0 and pr["frameworks_app"]:
-                alerts.append(f"- **{r['nombre']}** · `{pr['carpeta']}`: proyecto con código de aplicación y sin tests.")
-        if not r["readme"]:
-            alerts.append(f"- **{r['nombre']}**: sin README.")
-        secrets = r["git"].get("secretos_en_git") if r["git"] else r["posibles_secretos_versionados"]
-        if secrets:
-            alerts.append(f"- **{r['nombre']}**: posibles secretos versionados (no se leyeron): {', '.join(secrets)}. Avisar al equipo.")
-        all_hits = r["posibles_secretos_en_contenido"]
-        for hits, what in (([h for h in all_hits if not h.endswith(", en un test)")],
-                            "posibles secretos escritos en archivos versionados (no se copió el valor)"),
-                           ([h for h in all_hits if h.endswith(", en un test)")],
-                            "valores con forma de secreto en tests, probablemente datos de prueba (confirmar)")):
-            if hits:
-                more = f" y {len(hits) - 10} más" if len(hits) > 10 else ""
-                alerts.append(f"- **{r['nombre']}**: {what}: {', '.join(f'`{h}`' for h in hits[:10])}{more}."
-                              + (" Revisarlos con el equipo y rotarlos si son reales." if "versionados" in what else ""))
-        if r["recortado"]:
-            alerts.append(f"- **{r['nombre']}**: el repo tiene más de {MAX_FILES:,} archivos y el recorrido se cortó; el inventario está incompleto.".replace(",", "."))
+    alerts = [f"- **{r['nombre']}**{'' if text.startswith(' · ') else ': '}{text}" for r in repos for _, text in repo_alerts(r)]
     alerts += [f"- {w}" for w in (warnings or [])]
     lines += ["", "## 2. Alertas", "", *(alerts or ["Sin alertas."])]
+    if previous is not None:
+        lines += ["", f"### Cambios desde el inventario anterior ({str(previous.get('generado', '—'))[:10]})", "", *compare(previous, repos)]
 
     lines += ["", "## 3. Detalle por repositorio"]
     for r in repos:
@@ -605,6 +692,7 @@ def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None =
         "",
         "<Por repo: capa que falta, stack del kit a usar, primeras historias a cubrir con sdd/ y manual/.>",
         "",
+        *start_commands(repos),
         "## 8. Preguntas para el equipo (IA)",
         "",
         "- <pregunta>",
@@ -620,6 +708,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("rutas", nargs="+", type=Path, help="repos, o carpetas que contienen repos")
     p.add_argument("--out", type=Path, default=Path("qa-map"), help="carpeta de salida (default: ./qa-map)")
     p.add_argument("--dias", type=int, default=90, help="ventana para commits y archivos más cambiados (default: 90)")
+    p.add_argument("--anterior", type=Path, help="inventory.json de una corrida anterior, para mostrar qué cambió "
+                                                 "(default: el inventory.json que ya esté en --out)")
+    p.add_argument("--sin-comparar", action="store_true", help="no comparar con el inventario anterior")
     a = p.parse_args(argv)
 
     missing = [str(r) for r in a.rutas if not r.is_dir()]
@@ -634,12 +725,25 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write("No se encontraron repositorios en las rutas indicadas.\n")
         return 1
     data = [scan_repo(r, a.dias) for r in repos]
+    previous = None
+    prev_path = a.anterior or (a.out / "inventory.json")
+    if not a.sin_comparar and prev_path.exists():
+        try:
+            previous = json.loads(prev_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            sys.stderr.write(f"Aviso: no se pudo leer el inventario anterior {prev_path}; no se compara.\n")
+    elif a.anterior and not a.sin_comparar:
+        sys.stderr.write(f"No existe el inventario anterior {a.anterior}.\n")
+        return 2
+    for r in data:
+        r["alertas"] = [{"clave": k, "texto": t.lstrip(" · ")} for k, t in repo_alerts(r)]
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "inventory.json").write_text(json.dumps(
         {"generado": dt.datetime.now().isoformat(timespec="seconds"), "dias": a.dias, "avisos": warnings, "repos": data},
         ensure_ascii=False, indent=2), encoding="utf-8")
-    (a.out / "mapa-qa.md").write_text(to_markdown(data, a.dias, warnings), encoding="utf-8")
-    print(f"{len(data)} repos analizados → {a.out / 'mapa-qa.md'} y {a.out / 'inventory.json'}")
+    (a.out / "mapa-qa.md").write_text(to_markdown(data, a.dias, warnings, previous), encoding="utf-8")
+    print(f"{len(data)} repos analizados → {a.out / 'mapa-qa.md'} y {a.out / 'inventory.json'}"
+          + (f" (comparado con el inventario del {str(previous.get('generado', '—'))[:10]})" if previous is not None else ""))
     for r in data:
         c = r["tests_por_capa"]
         extra = f" · {len(r['proyectos'])} proyectos" if r["proyectos"] else ""

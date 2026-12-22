@@ -74,7 +74,7 @@ class OnboardTests(unittest.TestCase):
         for f in ("mapa-qa.md", "inventory.json"):
             self.assertNotIn(SECRET_VALUE, (out / f).read_text(encoding="utf-8"))
         md = (out / "mapa-qa.md").read_text(encoding="utf-8")
-        self.assertIn("posibles secretos versionados", md)
+        self.assertIn("posible secreto versionado (no se leyó): `.env`", md)
         self.assertIn("api**: sin pipeline de CI", md)
 
     def test_sanitize_remote(self):
@@ -311,6 +311,94 @@ class CommandCoherenceTests(unittest.TestCase):
         for n, title in cited:
             self.assertIn(f"## {n}. {title.strip()} (IA)", self.mapa)
         self.assertIn("(IA)", self.mapa)
+
+
+class FollowUpTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        write(self.root, "repos/web/package.json", '{"dependencies": {"react": "19"}}')
+        write(self.root, "repos/web/src/a.test.ts", "")
+        write(self.root, "repos/web/.env.qa", "X=1")
+        self.out = self.root / "out"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def run_map(self, *extra):
+        code = qa_onboard.main([str(self.root / "repos"), "--out", str(self.out), *extra])
+        return code, (self.out / "mapa-qa.md").read_text(encoding="utf-8")
+
+    def test_second_run_compares_with_the_previous_inventory(self):
+        code, md = self.run_map()
+        self.assertEqual(code, 0)
+        self.assertNotIn("Cambios desde el inventario anterior", md)
+        write(self.root, "repos/web/tests/e2e/home.spec.ts", "")
+        write(self.root, "repos/web/.github/workflows/ci.yml", "steps:\n  - run: npm test\n")
+        (self.root / "repos/web/.env.qa").unlink()
+        write(self.root, "repos/api/go.mod", "module api\n")
+        code, md = self.run_map()
+        section = md.split("### Cambios desde el inventario anterior", 1)[1].split("## 3.", 1)[0]
+        self.assertIn("**api**: repo nuevo en el inventario.", section)
+        self.assertIn("**web**: tests 1 → 2 (e2e +1).", section)
+        self.assertIn("**web**: el CI ahora corre `npm test`.", section)
+        self.assertIn("resuelto: tiene frontend (React) y ningún test E2E.", section)
+        self.assertIn("resuelto: posible secreto versionado (no se leyó): `.env.qa`", section)
+        inv = json.loads((self.out / "inventory.json").read_text(encoding="utf-8"))
+        self.assertIn("clave", inv["repos"][0]["alertas"][0])
+
+    def test_new_alerts_and_removed_repos(self):
+        self.run_map()
+        write(self.root, "repos/web/config.yml", "password: Pr0dPassw0rd")
+        code, md = self.run_map()
+        self.assertIn("alerta nueva: posibles secretos escritos en archivos versionados", md)
+        self.assertNotIn("Pr0dPassw0rd", md)
+        prev = json.loads((self.out / "inventory.json").read_text(encoding="utf-8"))
+        prev["repos"].append({**prev["repos"][0], "nombre": "legacy"})
+        (self.root / "viejo.json").write_text(json.dumps(prev), encoding="utf-8")
+        _, md = self.run_map("--anterior", str(self.root / "viejo.json"))
+        self.assertIn("**legacy**: ya no está en el inventario", md)
+
+    def test_inventory_from_an_older_version_is_accepted(self):
+        old = {"generado": "2026-01-01T00:00:00", "repos": [{"nombre": "web", "archivos_de_test": 0, "ci": [], "readme": False}]}
+        (self.root / "old.json").write_text(json.dumps(old), encoding="utf-8")
+        code, md = self.run_map("--anterior", str(self.root / "old.json"))
+        self.assertEqual(code, 0)
+        self.assertIn("(2026-01-01)", md)
+        self.assertIn("**web**: tests 0 → 1 (unit +1).", md)
+        self.assertIn("resuelto: sin archivos de test detectados.", md)
+
+    def test_compare_options(self):
+        self.run_map()
+        _, md = self.run_map("--sin-comparar")
+        self.assertNotIn("Cambios desde", md)
+        self.assertEqual(qa_onboard.main([str(self.root / "repos"), "--out", str(self.out), "--anterior", str(self.root / "no.json")]), 2)
+
+    def test_start_commands_use_existing_kit_paths(self):
+        kit = Path(qa_onboard.__file__).resolve().parents[2]
+        for stack in qa_onboard.STACK_DIRS:
+            self.assertTrue((kit / "automation" / stack / ".env.example").exists(), stack)
+        self.assertTrue((kit / "automation" / "contracts").is_dir())
+        self.assertTrue((kit / "sdd" / "extension.yml").exists())
+        self.assertTrue((kit / "manual" / "scripts" / "qa_manual.py").exists())
+        _, md = self.run_map()
+        cmds = md.split("### Para arrancar (comandos del kit)", 1)[1]
+        self.assertIn('cp -r "$QA_KIT_HOME/automation/typescript-playwright"', cmds)
+        self.assertIn("/web/qa/contracts", cmds)
+        self.assertIn('specify extension add --dev "$QA_KIT_HOME/sdd"', cmds)
+        self.assertIn("qa_manual.py\" new US1", cmds)
+        self.assertLess(md.index("## 7. Plan inicial"), md.index("### Para arrancar"))
+        self.assertLess(md.index("### Para arrancar"), md.index("## 8. Preguntas"))
+
+    def test_start_commands_per_project_and_unknown_stack(self):
+        repo = {"nombre": "mono", "ruta": "/r/mono", "lenguajes": {"Go": 3}, "frameworks_test": [], "proyectos": [
+            {"carpeta": "apps/web", "stack_sugerido": "typescript-playwright"},
+            {"carpeta": "svc/api", "stack_sugerido": "a definir"}]}
+        text = "\n".join(qa_onboard.start_commands([repo]))
+        self.assertIn("**mono/apps/web** · stack `typescript-playwright`", text)
+        self.assertIn('"/r/mono/apps/web/qa/typescript-playwright"', text)
+        self.assertIn("**mono/svc/api** · stack `a definir`", text)
+        self.assertIn("# stack a definir", text)
 
 
 if __name__ == "__main__":

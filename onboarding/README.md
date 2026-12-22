@@ -7,6 +7,7 @@ Lee los repositorios de una empresa y arma `qa-map/mapa-qa.md`: qué hay, cómo 
 ```bash
 python scripts/qa_onboard.py ~/empresa/repos              # carpeta que contiene varios repos
 python scripts/qa_onboard.py ../api ../web --out qa-map    # repos sueltos; --dias 90 para la ventana de git
+python scripts/qa_onboard.py ~/empresa/repos --anterior viejo/inventory.json   # comparar con otra corrida
 ```
 
 Detecta, por repo:
@@ -26,6 +27,10 @@ Detecta, por repo:
 - Si un repo pasa de 60.000 archivos, el recorrido se corta y el mapa lo avisa.
 
 Genera `inventory.json` y `mapa-qa.md` (con tabla de repos, alertas, detalle y stack sugerido de `automation/`).
+
+**Seguimiento:** si en la carpeta de salida ya hay un `inventory.json`, el mapa nuevo se compara con ese (o con el que se pase en `--anterior`) y suma la sección "Cambios desde el inventario anterior": repos nuevos o que ya no están, tests ganados o perdidos por capa, cambios en el CI y en lo que corre, alertas nuevas y resueltas. Las alertas se comparan por su clave (por ejemplo, el archivo de un secreto), así que mover una línea no cuenta como alerta nueva. Con `--sin-comparar` no compara. Sirve para repetirlo cada semana y ver cómo avanza la cobertura.
+
+**Para arrancar:** la sección 7 trae, por repo (y por proyecto en un monorepo), los comandos del kit: copiar el stack sugerido de `automation/` junto con `contracts/` a `<repo>/qa/`, crear el `.env` desde `.env.example`, instalar la extensión `sdd` y crear la primera historia de `manual/`. Usan `$QA_KIT_HOME`. Qué hacer primero lo decide QA (o `/qa-onboard`).
 
 ## 2. Comando de IA `/qa-onboard`
 

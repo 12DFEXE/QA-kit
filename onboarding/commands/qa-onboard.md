@@ -23,6 +23,8 @@ Genera `inventory.json` (datos crudos) y `mapa-qa.md`, con las secciones 1 a 3 c
 
 Si el script avisa que una ruta no tiene repos, confirmá con el usuario si la ruta es correcta antes de seguir.
 
+Si la salida ya tenía un inventario, el mapa trae "Cambios desde el inventario anterior". En ese caso no rehagas todo: actualizá las secciones 4 a 8 según esos cambios y conservá lo que el equipo ya validó.
+
 ## 2. Lectura dirigida
 
 Leé `inventory.json` y, por cada repo, solo lo necesario:
@@ -43,7 +45,7 @@ Reemplazá cada marcador `<...>` de las secciones 4 a 8:
 4. **Arquitectura e integraciones:** qué servicio llama a cuál, datos, colas y terceros. Si ayuda, sumá un diagrama Mermaid corto.
 5. **Entornos y cómo correr los tests:** entornos que aparecen en CI y el comando exacto para correr cada suite.
 6. **Zonas de riesgo:** dinero, autenticación y permisos, datos personales, integraciones externas y hotspots de cambios. Cada una con su motivo y su fuente (archivo).
-7. **Plan inicial de QA:** por repo (y por proyecto en un monorepo), qué capa falta (unit, API o E2E; partí de las alertas de capa faltante del mapa), qué stack de `automation/` del kit conviene (empezá por el sugerido en la tabla) y qué 2 o 3 flujos cubrir primero con `sdd/` y `manual/`.
+7. **Plan inicial de QA:** reemplazá solo el marcador; la subsección "Para arrancar (comandos del kit)" la genera el script y se conserva. Por repo (y por proyecto en un monorepo), qué capa falta (unit, API o E2E; partí de las alertas de capa faltante del mapa), qué stack de `automation/` del kit conviene (empezá por el sugerido en la tabla) y qué 2 o 3 flujos cubrir primero con `sdd/` y `manual/`.
 8. **Preguntas para el equipo:** lo que no se pudo deducir del código (accesos, datos de prueba, ambientes, ownership).
 
 ## Reglas
