@@ -233,5 +233,108 @@ class VerifyTests(Base):
         self.assertEqual(qa_check.main(["verify", "--qa-dir", str(self.qa), "--tests", str(self.tests), "--strict"]), 1)
 
 
+class ReviewTests(unittest.TestCase):
+    def review(self, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = Path(tmp) / "spec.md"
+            spec.write_text(textwrap.dedent(text), encoding="utf-8")
+            return qa_check.review(spec)
+
+    def test_clean_spec(self):
+        issues = self.review("""\
+            ### User Story 1 - Demo
+            1. **Dado** algo, **cuando** pasa, **entonces** se ve.
+            ## Requisitos
+            - **FR-001**: El sistema DEBE responder 200.
+            ### Casos borde
+            - vacío
+            """)
+        self.assertEqual(codes(issues), [])
+
+    def test_findings(self):
+        issues = self.review("""\
+            ### User Story 1 - Sin criterios
+            Texto.
+            ### User Story 2 - Con criterios
+            1. **Given** x, **When** y, **Then** responde rápido.
+            ## Requisitos
+            - **FR-001**: El sistema DEBE ser intuitivo y/o fácil.
+            - **FR-002**: El sistema DEBERÍA guardar el historial.
+            - **FR-003**: System MUST use [NEEDS CLARIFICATION: auth method]
+            - **FR-004**: El listado muestra varios resultados.
+            """)
+        self.assertEqual(codes(issues), ["R001", "R002", "R002", "R002", "R003", "R004", "R004", "R006"])
+        r003 = [i for i in issues if i.code == "R003"][0]
+        self.assertIn("User Story 1", r003.message)
+        self.assertIn("y/o", next(i.message for i in issues if i.code == "R002" and "FR-001" in i.message))
+
+    def test_bundled_example_only_lacks_edge_cases(self):
+        self.assertEqual(codes(qa_check.review(EXAMPLE / "spec.md")), ["R006"])
+
+
+class TasksTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.feature(FEATURE_OK + "\n  @US1-S03 @api @manual @FR-001\n  Escenario: tres\n    Dado algo\n")
+        (self.qa / "strategy.md").write_text(STRATEGY + "| US1-S03 | tres | api | FR-001 | Baja |\n", encoding="utf-8")
+        self.tasks = self.root / "tasks.md"
+        self.tasks.write_text("# Tasks\n\n- [ ] T001 Setup\n- [ ] T0002 [US1] Test de US1-S01\n", encoding="utf-8")
+
+    def test_new_tasks_skip_existing_and_continue_numbering(self):
+        new, block = qa_check.qa_tasks(self.qa, self.tasks)
+        self.assertEqual(len(new), 3)  # S02, S03 (manual) y verificar
+        self.assertTrue(new[0].startswith("- [ ] T0003 [US1] Automatizar @US1-S02 (e2e)"))
+        self.assertIn("Ejecutar a mano @US1-S03", new[1])
+        self.assertIn("`speckit.qa.verify`", new[2])
+        self.assertIn(qa_check.QA_TASKS_HEADING, block)
+
+    def test_cli_write_is_idempotent(self):
+        args = ["tasks", "--qa-dir", str(self.qa), "--tasks-file", str(self.tasks), "--write"]
+        self.assertEqual(qa_check.main(args), 0)
+        first = self.tasks.read_text(encoding="utf-8")
+        self.assertIn("speckit.qa.verify", first)
+        self.assertEqual(qa_check.main(args), 0)
+        self.assertEqual(self.tasks.read_text(encoding="utf-8"), first)
+        self.assertEqual(first.count(qa_check.QA_TASKS_HEADING), 1)
+
+
+class ReportTests(VerifyTests):
+    def junit(self, cases):
+        body = "".join(f'<testcase name="@{sid} x">{"<failure/>" if failed else ""}</testcase>' for sid, failed in cases)
+        return self.write("junit.xml", f"<testsuite>{body}</testsuite>")
+
+    def bugs(self, rows):
+        text = "| Bug | ID escenario | Título | Severidad | Estado | Enlace |\n|---|---|---|---|---|---|\n"
+        text += "".join(f"| BUG-{n} | US1-S01 | t | {sev} | {est} | - |\n" for n, (sev, est) in enumerate(rows, 1))
+        return self.write("bugs.md", text)
+
+    def verdict(self, cases, bugs=()):
+        return qa_check.report(self.qa, [], [self.junit(cases)], [self.bugs(bugs)])["veredicto_sugerido"]
+
+    def test_all_pass(self):
+        self.assertEqual(self.verdict([("US1-S01", False), ("US1-S02", False)]), "APTO")
+
+    def test_high_priority_failure(self):
+        self.assertEqual(self.verdict([("US1-S01", True), ("US1-S02", False)]), "NO APTO")
+
+    def test_medium_failure_or_missing_result_is_risk(self):
+        self.assertEqual(self.verdict([("US1-S01", False), ("US1-S02", True)]), "APTO CON RIESGOS")
+        self.assertEqual(self.verdict([("US1-S01", False)]), "APTO CON RIESGOS")
+
+    def test_open_high_bug_blocks_closed_does_not(self):
+        ok = [("US1-S01", False), ("US1-S02", False)]
+        self.assertEqual(self.verdict(ok, [("Alta", "Abierto")]), "NO APTO")
+        self.assertEqual(self.verdict(ok, [("Alta", "Cerrado")]), "APTO")
+        self.assertEqual(self.verdict(ok, [("Baja", "Resuelto")]), "APTO CON RIESGOS")
+
+    def test_cli_exit_codes_and_exit_criteria(self):
+        (self.qa / "strategy.md").write_text(STRATEGY + "\n## Criterios de salida\n\n- Altas en OK.\n", encoding="utf-8")
+        ok = self.junit([("US1-S01", False)])
+        base = ["report", "--qa-dir", str(self.qa), "--results", str(ok)]
+        self.assertEqual(qa_check.main(base), 0)                 # APTO CON RIESGOS
+        self.assertEqual(qa_check.main(base + ["--strict"]), 1)
+        self.assertEqual(qa_check.report(self.qa, [], [ok], [])["criterios_de_salida"], ["Altas en OK."])
+
+
 if __name__ == "__main__":
     unittest.main()

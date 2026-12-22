@@ -2,9 +2,9 @@ schema_version: "1.0"
 
 extension:
   id: qa
-  name: "QA Kit: impact, bdd, gate, verify"
-  version: "0.1.0"
-  description: "Etapas de QA para Spec-Driven Development: Test Strategy con una capa por escenario, escenarios BDD con ID @US<n>-S<nn>, gate antes de implementar y verificación contra tests y resultados."
+  name: "QA Kit: etapas de QA para Spec-Driven Development"
+  version: "0.2.0"
+  description: "Etapas de QA para Spec-Driven Development: revisión de la spec, Test Strategy con una capa por escenario, escenarios BDD con ID @US<n>-S<nn>, tareas de automatización, gate antes de implementar, verificación y reporte de cierre."
   author: qa-kit
   license: MIT
 
@@ -13,30 +13,49 @@ requires:
 
 provides:
   commands:
+    - name: speckit.qa.review
+      file: commands/speckit.qa.review.md
+      description: "Revisar si la spec se puede probar: criterios ambiguos, requisitos sin criterio, casos borde y preguntas para clarify"
     - name: speckit.qa.impact
       file: commands/speckit.qa.impact.md
       description: "Analizar el impacto de la historia y escribir la Test Strategy con la Matriz de escenarios (ID y capa única)"
     - name: speckit.qa.bdd
       file: commands/speckit.qa.bdd.md
       description: "Escribir los escenarios Gherkin de la Matriz, cada uno con su ID @US<n>-S<nn>, su capa y sus requisitos"
+    - name: speckit.qa.tasks
+      file: commands/speckit.qa.tasks.md
+      description: "Agregar a tasks.md una tarea por escenario de QA (automatizar o ejecutar a mano), sin duplicar las existentes"
     - name: speckit.qa.gate
       file: commands/speckit.qa.gate.md
       description: "Validar que la historia está lista para implementar (IDs, capas, cobertura de requisitos, estrategia completa)"
     - name: speckit.qa.verify
       file: commands/speckit.qa.verify.md
       description: "Cruzar cada escenario con el código de tests y los resultados de ejecución y reportar su estado"
+    - name: speckit.qa.report
+      file: commands/speckit.qa.report.md
+      description: "Cerrar la historia con un veredicto de QA (APTO, APTO CON RIESGOS o NO APTO) a partir de resultados, prioridades y bugs"
 
 hooks:
   after_specify:
+    command: speckit.qa.review
+    optional: true
+    prompt: "¿Revisar si la spec se puede probar (QA)?"
+    description: "Revisión de testabilidad después de la especificación"
+  before_plan:
     command: speckit.qa.impact
     optional: true
-    prompt: "¿Analizar impacto y armar la Test Strategy de QA?"
-    description: "Test Strategy de QA después de la especificación"
+    prompt: "¿Analizar impacto y armar la Test Strategy de QA antes de planificar?"
+    description: "Test Strategy de QA antes del plan"
   after_plan:
     command: speckit.qa.bdd
     optional: true
     prompt: "¿Escribir los escenarios BDD de QA?"
     description: "Escenarios BDD después del plan"
+  after_tasks:
+    command: speckit.qa.tasks
+    optional: true
+    prompt: "¿Agregar las tareas de automatización de los escenarios de QA?"
+    description: "Tareas de QA en tasks.md"
   before_implement:
     command: speckit.qa.gate
     optional: false

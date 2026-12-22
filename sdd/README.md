@@ -1,27 +1,35 @@
 # sdd — Extensión de QA para GitHub Spec Kit
 
-Suma 4 etapas de QA al flujo de Spec-Driven Development (`specify` → `plan` → `tasks` → `implement`).
-Todo lo que genera queda en `specs/<feature>/qa/`.
+Suma las etapas de QA al flujo de Spec-Driven Development. Todo lo que genera queda en `specs/<feature>/qa/`.
 
-| Comando | Cuándo (hook) | Qué produce |
-|---|---|---|
-| `/speckit-qa-impact` | después de `specify` (opcional) | `qa/strategy.md`: impacto, enfoque por capa y **Matriz de escenarios** (ID + capa única + requisitos) |
-| `/speckit-qa-bdd` | después de `plan` (opcional) | `qa/features/US<n>-*.feature` con `@US<n>-S<nn> @<capa> @FR-###` |
-| `/speckit-qa-gate` | antes de `implement` (**obligatorio**) | `qa/gate.md`: APROBADO o BLOQUEADO |
-| `/speckit-qa-verify` | después de `implement` (opcional) | `qa/verify.md`: estado de cada escenario según tests y resultados |
+```
+specify → review → clarify → impact → plan → bdd → tasks → tasks QA → gate → implement → verify → report
+```
+
+| # | Etapa de QA | Comando | Cuándo (hook) | Qué produce |
+|---|---|---|---|---|
+| 1 | Revisión de requisitos | `/speckit-qa-review` | después de `specify` (opcional) | `qa/review.md`: hallazgos de testabilidad y preguntas para `clarify` |
+| 2 | Impacto, estrategia y plan | `/speckit-qa-impact` | antes de `plan` (opcional) | `qa/strategy.md`: impacto, enfoque por capa, **Matriz de escenarios** (ID + capa única + requisitos + prioridad), entornos y criterios de salida |
+| 3 | Diseño de casos | `/speckit-qa-bdd` | después de `plan` (opcional) | `qa/features/US<n>-*.feature` con `@US<n>-S<nn> @<capa> @FR-###` |
+| 4 | Tareas de automatización | `/speckit-qa-tasks` | después de `tasks` (opcional) | Una tarea por escenario al final de `tasks.md`, sin duplicar |
+| 5 | Gate | `/speckit-qa-gate` | antes de `implement` (**obligatorio**) | `qa/gate.md`: APROBADO o BLOQUEADO |
+| 6 | Verificación | `/speckit-qa-verify` | después de `implement` (opcional) | `qa/verify.md`: estado de cada escenario según tests y resultados |
+| 7 | Cierre | `/speckit-qa-report` | a demanda | `qa/report.md`: APTO, APTO CON RIESGOS o NO APTO, con motivos y criterios de salida |
+
+El veredicto de `report` usa la misma regla que [manual/](../manual/): **NO APTO** si hay un bug Crítico o Alto abierto o falla un escenario de prioridad Alta; **APTO CON RIESGOS** ante cualquier otra falla, escenario sin ejecutar o bug abierto; **APTO** si todo pasa.
 
 ## Instalación en un proyecto Spec Kit
 
 ```bash
 specify extension add --dev <ruta-al-kit>/sdd
-specify extension list          # debe mostrar "QA Kit" con 4 comandos y 4 hooks
+specify extension list          # debe mostrar "QA Kit" con 7 comandos y 6 hooks
 ```
 
 Requiere Spec Kit 1.5+ (probada con `specify` 1.5.1) y Python 3.10+. Para quitarla: `specify extension remove qa`.
 
 ## Validador determinístico (`scripts/qa_check.py`)
 
-Sin dependencias. Lo usan `bdd`, `gate` y `verify`, y también se puede usar solo o en CI:
+Sin dependencias. Lo usan los comandos para todo lo que se puede calcular sin criterio, y también se puede usar solo o en CI:
 
 ```bash
 # Reglas del kit: 1 ID único y 1 capa por escenario, coherentes con la Test Strategy, y todo FR-### cubierto
@@ -29,6 +37,15 @@ python scripts/qa_check.py lint --qa-dir specs/001-x/qa --spec specs/001-x/spec.
 
 # Estado por escenario: dónde está automatizado y qué resultado tuvo (JUnit XML o TRX)
 python scripts/qa_check.py verify --qa-dir specs/001-x/qa --tests tests/ --results reports/junit.xml --strict
+
+# Hallazgos de testabilidad de la spec (R001–R006): informativo, siempre sale 0
+python scripts/qa_check.py review --spec specs/001-x/spec.md
+
+# Tareas de QA que faltan en tasks.md (con --write las agrega)
+python scripts/qa_check.py tasks --qa-dir specs/001-x/qa --tasks-file specs/001-x/tasks.md --write
+
+# Veredicto de cierre: sale 1 si es NO APTO (con --strict, también si es APTO CON RIESGOS)
+python scripts/qa_check.py report --qa-dir specs/001-x/qa --tests tests/ --results reports/junit.xml --bugs bugs.md
 ```
 
 Reglas de `lint` (todas son errores salvo las `W`):
@@ -50,7 +67,7 @@ Códigos de salida: `0` OK · `1` errores (o, en `verify`, fallas; con `--strict
 
 ## Ejemplo
 
-[examples/001-demo](examples/001-demo) es una historia completa (spec + strategy + features) con los mismos escenarios que las plantillas de [automation/](../automation/). Para probar:
+[examples/001-demo](examples/001-demo) es una historia completa (spec, revisión, strategy, features y reporte de cierre) con los mismos escenarios que las plantillas de [automation/](../automation/). Para probar:
 
 ```bash
 python scripts/qa_check.py lint --qa-dir examples/001-demo/qa --spec examples/001-demo/spec.md

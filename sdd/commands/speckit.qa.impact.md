@@ -15,7 +15,7 @@ Tené en cuenta la entrada del usuario (si no está vacía): puede acotar el alc
 ## Pasos
 
 1. **Ubicar la feature.** Desde la raíz del repo ejecutá el script de rutas de Spec Kit que exista en el proyecto: `.specify/scripts/powershell/check-prerequisites.ps1 -Json -PathsOnly` o `.specify/scripts/bash/check-prerequisites.sh --json --paths-only` y leé `FEATURE_DIR` y `FEATURE_SPEC` del JSON. Definí `QA_DIR = FEATURE_DIR/qa`. Si `FEATURE_SPEC` no existe, detenete y pedí correr primero `__SPECKIT_COMMAND_SPECIFY__`.
-2. **Leer contexto.** Leé `spec.md` completo; si existen, también `plan.md`, `data-model.md` y `contracts/`. Mirá el código del repo solo donde haga falta para entender qué módulos toca el cambio.
+2. **Leer contexto.** Leé `spec.md` completo y, si existe, `QA_DIR/review.md` (preguntas abiertas y supuestos de la revisión: lo que siga sin respuesta va como supuesto o riesgo). Si ya existen, leé también `plan.md`, `data-model.md` y `contracts/` (este comando corre antes de `plan`, así que normalmente todavía no están). Mirá el código del repo solo donde haga falta para entender qué módulos toca el cambio.
 3. **Analizar impacto.** Listá áreas afectadas, qué cambia en cada una y su riesgo (Alto/Medio/Bajo). El riesgo sube si hay dinero, datos personales, permisos, integraciones externas o flujos muy usados. Anotá la regresión a revisar y lo que queda fuera de alcance.
 4. **Armar la Matriz de escenarios.** Por cada historia de usuario `User Story <n>` y cada criterio de aceptación o requisito `FR-###`, definí uno o más escenarios con comportamiento observable.
    - **ID:** `US<n>-S<nn>`, donde `<n>` es el número de la User Story de `spec.md` y `<nn>` es correlativo de dos dígitos (`S01`, `S02`…). Un ID nunca se reutiliza.

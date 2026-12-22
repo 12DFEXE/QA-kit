@@ -54,6 +54,16 @@ class ManifestTests(unittest.TestCase):
         self.assertRegex(MANIFEST, r'speckit_version:\s*">=\d+\.\d+\.\d+"')
 
 
+    def test_expected_qa_stages(self):
+        self.assertEqual(set(manifest_commands()), {f"speckit.qa.{c}" for c in
+                         ("review", "impact", "bdd", "tasks", "gate", "verify", "report")})
+        self.assertEqual(manifest_hooks(), {
+            "after_specify": "speckit.qa.review", "before_plan": "speckit.qa.impact",
+            "after_plan": "speckit.qa.bdd", "after_tasks": "speckit.qa.tasks",
+            "before_implement": "speckit.qa.gate", "after_implement": "speckit.qa.verify",
+        })
+
+
 class CommandFileTests(unittest.TestCase):
     def setUp(self):
         self.files = {name: (SDD / file).read_text(encoding="utf-8") for name, file in manifest_commands().items()}
@@ -79,7 +89,7 @@ class CommandFileTests(unittest.TestCase):
 
     def test_cited_rule_codes_exist(self):
         for name, text in self.files.items():
-            for code in set(re.findall(r"\b([EW]\d{3})\b", text)):
+            for code in set(re.findall(r"\b([EWR]\d{3})\b", text)):
                 self.assertTrue(f'"{code}"' in CHECKER, f"{name}: cita {code}, que qa_check.py no emite")
 
 

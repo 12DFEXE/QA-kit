@@ -286,6 +286,21 @@ def cmd_check(folder: Path) -> list[Issue]:
 
 # --------------------------------------------------------------------------- report
 
+def suggest_verdict(estado: dict[str, str], prioridad: dict[str, str], open_bug_severities: list[str]) -> str:
+    """Veredicto sugerido. sdd/scripts/qa_check.py usa la misma regla (un test del kit lo verifica).
+
+    NO APTO: bug Crítico o Alto abierto, o un caso de prioridad Alta que falla o está bloqueado.
+    APTO CON RIESGOS: cualquier falla, bloqueo, caso sin ejecutar o bug abierto.
+    """
+    sev = [s.lower() for s in open_bug_severities]
+    alta_no_ok = [sid for sid in estado if prioridad.get(sid, "").lower() == "alta" and estado[sid] != "Pasa"]
+    if "crítica" in sev or "alta" in sev or any(estado[s] in ("Falla", "Bloqueado") for s in alta_no_ok):
+        return "NO APTO"
+    if any(v in ("Falla", "Bloqueado", "No ejecutado") for v in estado.values()) or sev:
+        return "APTO CON RIESGOS"
+    return "APTO" if estado else "SIN CASOS"
+
+
 def metrics(folder: Path) -> dict:
     cases, runs, bugs = load(folder)
     ids = {norm_id(c["id"]): c for c in cases if norm_id(c.get("id", ""))}
@@ -303,12 +318,8 @@ def metrics(folder: Path) -> dict:
     sev = {s: sum(1 for b in open_bugs if b.get("severidad", "").lower() == s) for s in SEVERITIES}
     alta_no_ok = [sid for sid, c in ids.items() if c.get("prioridad", "").lower() == "alta" and estado[sid] != "Pasa"]
 
-    if sev["crítica"] or sev["alta"] or any(estado[s] in ("Falla", "Bloqueado") for s in alta_no_ok):
-        veredicto = "NO APTO"
-    elif count["Falla"] or count["Bloqueado"] or count["No ejecutado"] or open_bugs:
-        veredicto = "APTO CON RIESGOS"
-    else:
-        veredicto = "APTO" if total else "SIN CASOS"
+    veredicto = suggest_verdict(estado, {sid: c.get("prioridad", "") for sid, c in ids.items()},
+                                [b.get("severidad", "") for b in open_bugs])
 
     por_capa = {l: sum(1 for c in ids.values() if c.get("capa", "").lower().strip("@ ") == l) for l in LAYERS}
     return {

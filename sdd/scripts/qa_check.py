@@ -12,15 +12,24 @@ Subcomandos:
           Strategy no conserva textos de la plantilla sin completar.
   verify  Cruza los escenarios con el código de tests (dónde aparece cada ID) y con
           los resultados de ejecución (JUnit XML o TRX) y da el estado por escenario.
+  review  Señala en spec.md lo que impide probar: aclaraciones pendientes, términos
+          vagos, historias sin criterios de aceptación, requisitos no obligatorios.
+  tasks   Agrega a tasks.md una tarea por escenario que todavía no tenga tarea.
+  report  Veredicto de cierre (APTO / APTO CON RIESGOS / NO APTO) a partir de verify,
+          las prioridades de la Matriz y los bugs abiertos.
 
 Ejemplos:
   python qa_check.py lint   --qa-dir specs/001-login/qa --spec specs/001-login/spec.md
   python qa_check.py verify --qa-dir specs/001-login/qa --tests ../app-tests --results reports/junit.xml
+  python qa_check.py review --spec specs/001-login/spec.md
+  python qa_check.py tasks  --qa-dir specs/001-login/qa --tasks-file specs/001-login/tasks.md --write
+  python qa_check.py report --qa-dir specs/001-login/qa --tests tests --results reports/junit.xml --bugs bugs.md
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import re
 import sys
@@ -396,6 +405,247 @@ def verify(qa_dir: Path, tests: list[Path], result_files: list[Path]) -> tuple[l
     return rows, issues
 
 
+# --------------------------------------------------------------------------- review
+
+NEEDS_CLARIFICATION = re.compile(r"\[(?:NEEDS CLARIFICATION|NECESITA ACLARACI[OÓ]N)[^\]]*\]", re.IGNORECASE)
+VAGUE_TERMS = (
+    "rápido", "rápida", "rápidamente", "lento", "fácil", "fácilmente", "intuitivo", "intuitiva", "amigable",
+    "adecuado", "adecuada", "apropiado", "apropiada", "razonable", "eficiente", "robusto", "robusta", "flexible",
+    "óptimo", "óptima", "suficiente", "normalmente", "generalmente", "a veces", "algunos", "algunas", "varios",
+    "varias", "muchos", "muchas", "pocos", "pocas", "lo antes posible", "y/o", "etc",
+    "fast", "quickly", "slow", "easy", "easily", "intuitive", "user-friendly", "appropriate", "adequate",
+    "reasonable", "efficient", "robust", "flexible", "optimal", "sufficient", "usually", "normally", "sometimes",
+    "some", "several", "many", "few", "as soon as possible", "and/or",
+)
+VAGUE_RE = re.compile(r"(?<![\wáéíóúñ])(" + "|".join(re.escape(t) for t in sorted(VAGUE_TERMS, key=len, reverse=True)) + r")(?![\wáéíóúñ])", re.IGNORECASE)
+MANDATORY = re.compile(r"\b(MUST|SHALL|DEBE|DEBEN)\b")
+OPTIONAL = re.compile(r"\b(SHOULD|MAY|DEBERÍA|DEBERIA|PUEDE|PODRÍA|PODRIA)\b")
+ACCEPTANCE_STEP = re.compile(r"\*\*(Given|Dado|Dada|Dados|Dadas)\*\*|^\s*\d+\.\s+(Given|Dado|Dada)\b", re.IGNORECASE)
+EDGE_HEADING = re.compile(r"^#+\s*(Edge Cases|Casos (borde|l[ií]mite|extremos))", re.IGNORECASE | re.MULTILINE)
+REQ_LINE = re.compile(r"\*\*(FR-\d{3,})\*\*\s*:?\s*(.*)")
+
+
+def review(spec: Path) -> list[Issue]:
+    """Hallazgos objetivos de testabilidad en spec.md. Son observaciones para el equipo, no errores."""
+    issues: list[Issue] = []
+    text = spec.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    story: tuple[int, int] | None = None  # (número, línea)
+    story_has_acceptance = False
+
+    def close_story() -> None:
+        if story and not story_has_acceptance:
+            issues.append(Issue("warning", "R003", f"La User Story {story[0]} no tiene escenarios de aceptación (Dado/Cuando/Entonces).", f"{spec.name}:{story[1]}"))
+
+    for n, line in enumerate(lines, start=1):
+        where = f"{spec.name}:{n}"
+        m = STORY_HEADING.match(line)
+        if m:
+            close_story()
+            story, story_has_acceptance = (int(m.group(1)), n), False
+            continue
+        if line.startswith("#") and story and not line.startswith("####"):
+            close_story()
+            story = None
+        if ACCEPTANCE_STEP.search(line):
+            story_has_acceptance = True
+        for c in NEEDS_CLARIFICATION.findall(line):
+            issues.append(Issue("warning", "R001", f"Aclaración pendiente: {c}", where))
+        req = REQ_LINE.search(line)
+        if req or ACCEPTANCE_STEP.search(line):
+            vague = sorted({v.lower() for v in VAGUE_RE.findall(line)})
+            if vague:
+                quien = req.group(1) if req else "Escenario de aceptación"
+                issues.append(Issue("warning", "R002", f"{quien}: término vago o no medible: {', '.join(vague)}.", where))
+        if req and not MANDATORY.search(req.group(2)):
+            tipo = "es opcional (SHOULD/DEBERÍA/PUEDE)" if OPTIONAL.search(req.group(2)) else "no dice qué es obligatorio (DEBE/MUST)"
+            issues.append(Issue("warning", "R004", f"{req.group(1)} {tipo}: definí si se prueba y con qué resultado esperado.", where))
+    close_story()
+
+    if not spec_requirements(spec):
+        issues.append(Issue("warning", "R005", "La spec no tiene requisitos FR-###: no se puede trazar la cobertura."))
+    if not EDGE_HEADING.search(text):
+        issues.append(Issue("warning", "R006", "La spec no tiene una sección de casos borde (Edge Cases / Casos borde)."))
+    return issues
+
+
+def review_markdown(spec: Path, issues: list[Issue]) -> str:
+    stories = len(spec_stories(spec))
+    reqs = len(spec_requirements(spec))
+    lines = [f"**Hallazgos automáticos:** {len(issues)} — {stories} historias, {reqs} requisitos.", ""]
+    return "\n".join(lines + _issues_md(issues))
+
+
+# --------------------------------------------------------------------------- tasks
+
+TASK_ID = re.compile(r"\bT(\d{3,})\b")
+QA_TASKS_HEADING = "## Fase QA: automatización de escenarios"
+
+
+def qa_tasks(qa_dir: Path, tasks_file: Path) -> tuple[list[str], str]:
+    """Tareas nuevas (una por escenario sin tarea en tasks.md) y el bloque markdown a agregar."""
+    scenarios = [s for s in load_scenarios(qa_dir) if s.id]
+    current = tasks_file.read_text(encoding="utf-8") if tasks_file.exists() else ""
+    already = {norm_id(*m.groups()) for m in ID_IN_TEXT.finditer(current)}
+    numbers = [int(n) for n in TASK_ID.findall(current)]
+    width = max([len(n) for n in TASK_ID.findall(current)] + [3])
+    next_n = max(numbers, default=0) + 1
+
+    new: list[str] = []
+    for sc in sorted(scenarios, key=lambda s: (int(s.id[2:].split("-")[0]), s.id)):
+        if sc.id in already:
+            continue
+        us = sc.id.split("-")[0]
+        reqs = f" — cubre {', '.join(sc.reqs)}" if sc.reqs else ""
+        if sc.manual:
+            text = f"Ejecutar a mano @{sc.id} ({sc.layer}) y registrar el resultado: {sc.title}{reqs}"
+        else:
+            text = f"Automatizar @{sc.id} ({sc.layer}) con el ID en el nombre del test: {sc.title}{reqs}"
+        new.append(f"- [ ] T{next_n:0{width}d} [{us}] {text}")
+        next_n += 1
+    if new and not re.search(r"qa[._-]verify|qa_check\.py verify", current):
+        new.append(f"- [ ] T{next_n:0{width}d} Verificar los escenarios contra tests y resultados (comando `speckit.qa.verify`)")
+
+    if not new:
+        return [], ""
+    block: list[str] = []
+    if QA_TASKS_HEADING not in current:
+        block += ["", "---", "", QA_TASKS_HEADING, "",
+                  "**Propósito**: un test por escenario de `qa/features/`, en la capa que define la Test Strategy, "
+                  "con el ID `@US<n>-S<nn>` en el nombre o las etiquetas del test.", ""]
+    else:
+        block += [""]
+    block += new
+    return new, "\n".join(block) + "\n"
+
+
+# --------------------------------------------------------------------------- report
+
+OPEN_BUG_STATES = ("abierto", "en curso", "resuelto")  # resuelto = falta verificar → sigue abierto para QA
+SEVERITIES = ("crítica", "alta", "media", "baja")
+STATE_TO_RESULT = {"OK": "Pasa", "FALLA": "Falla"}  # el resto (sin automatizar, sin resultado, omitido, manual) = No ejecutado
+
+
+def suggest_verdict(estado: dict[str, str], prioridad: dict[str, str], open_bug_severities: list[str]) -> str:
+    """Misma regla que manual/ (qa_manual.py): estado por escenario en Pasa/Falla/Bloqueado/No ejecutado."""
+    sev = [s.lower() for s in open_bug_severities]
+    alta_no_ok = [sid for sid in estado if prioridad.get(sid, "").lower() == "alta" and estado[sid] != "Pasa"]
+    if "crítica" in sev or "alta" in sev or any(estado[s] in ("Falla", "Bloqueado") for s in alta_no_ok):
+        return "NO APTO"
+    if any(v in ("Falla", "Bloqueado", "No ejecutado") for v in estado.values()) or sev:
+        return "APTO CON RIESGOS"
+    return "APTO" if estado else "SIN CASOS"
+
+
+def parse_bugs(files: list[Path]) -> list[dict[str, str]]:
+    """Filas de tablas markdown con columnas Severidad y Estado (como manual/04-bugs.md)."""
+    bugs: list[dict[str, str]] = []
+    for f in files:
+        header: list[str] | None = None
+        for raw in f.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line.startswith("|"):
+                header = None
+                continue
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if header is None:
+                header = [c.lower() for c in cells]
+                continue
+            if all(set(c) <= set("-: ") for c in cells) or not {"severidad", "estado"} <= set(header):
+                continue
+            row = dict(zip(header, cells))
+            if row.get("severidad", "").startswith("<"):
+                continue  # fila de ejemplo de la plantilla
+            bugs.append(row)
+    return bugs
+
+
+def exit_criteria(strategy: Path) -> list[str]:
+    if not strategy.exists():
+        return []
+    out: list[str] = []
+    inside = False
+    for line in strategy.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#"):
+            inside = "criterios de salida" in line.lower()
+            continue
+        if inside and line.strip().startswith(("- ", "* ")):
+            out.append(line.strip()[2:].strip())
+    return out
+
+
+def report(qa_dir: Path, tests: list[Path], result_files: list[Path], bug_files: list[Path]) -> dict:
+    rows, issues = verify(qa_dir, tests, result_files)
+    matrix = parse_matrix(qa_dir / "strategy.md")
+    prioridad = {sid: row.get("prioridad", "").strip() for sid, row in matrix.items()}
+    estado = {r["id"]: STATE_TO_RESULT.get(r["estado"], "No ejecutado") for r in rows}
+    bugs = parse_bugs(bug_files)
+    open_bugs = [b for b in bugs if b.get("estado", "").lower() in OPEN_BUG_STATES]
+    veredicto = suggest_verdict(estado, prioridad, [b.get("severidad", "") for b in open_bugs])
+
+    motivos: list[str] = []
+    for b in open_bugs:
+        if b.get("severidad", "").lower() in ("crítica", "alta"):
+            motivos.append(f"Bug {b.get('severidad')} abierto: {b.get('bug', '?')} {b.get('título', b.get('titulo', ''))}".strip())
+    for r in rows:
+        p = prioridad.get(r["id"], "")
+        if estado[r["id"]] != "Pasa":
+            motivos.append(f"{r['id']} (prioridad {p or '?'}): {r['estado']}")
+    for b in open_bugs:
+        if b.get("severidad", "").lower() not in ("crítica", "alta"):
+            motivos.append(f"Bug {b.get('severidad')} abierto: {b.get('bug', '?')}")
+
+    total = len(rows)
+    pasa = sum(1 for v in estado.values() if v == "Pasa")
+    falla = sum(1 for v in estado.values() if v == "Falla")
+    return {
+        "veredicto_sugerido": veredicto,
+        "total": total,
+        "por_capa": {l: sum(1 for r in rows if r["capa"] == l) for l in LAYERS},
+        "por_estado": {e: sum(1 for r in rows if r["estado"] == e) for e in sorted({r["estado"] for r in rows})},
+        "ejecucion_pct": round(100 * (pasa + falla) / total, 1) if total else 0.0,
+        "pasa_pct": round(100 * pasa / (pasa + falla), 1) if pasa + falla else 0.0,
+        "bugs_abiertos_por_severidad": {s: sum(1 for b in open_bugs if b.get("severidad", "").lower() == s) for s in SEVERITIES},
+        "motivos": motivos,
+        "escenarios": [{**r, "prioridad": prioridad.get(r["id"], "")} for r in rows],
+        "bugs_abiertos": open_bugs,
+        "criterios_de_salida": exit_criteria(qa_dir / "strategy.md"),
+        "observaciones": [asdict(i) for i in issues],
+    }
+
+
+def report_markdown(rep: dict) -> str:
+    s = rep["bugs_abiertos_por_severidad"]
+    lines = [
+        f"**Veredicto sugerido:** {rep['veredicto_sugerido']}",
+        "",
+        f"_Generado: {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} por `qa_check.py report`._",
+        "",
+        "| Métrica | Valor |",
+        "|---|---|",
+        f"| Escenarios | {rep['total']} ({', '.join(f'{k}: {v}' for k, v in rep['por_capa'].items() if v)}) |",
+        f"| Estados | {', '.join(f'{k}: {v}' for k, v in rep['por_estado'].items()) or '—'} |",
+        f"| Ejecución | {rep['ejecucion_pct']} % |",
+        f"| Pasan (de los ejecutados) | {rep['pasa_pct']} % |",
+        f"| Bugs abiertos | Crítica {s['crítica']} · Alta {s['alta']} · Media {s['media']} · Baja {s['baja']} |",
+        "",
+        "### Motivos",
+        "",
+        *([f"- {m}" for m in rep["motivos"]] or ["- Todos los escenarios pasan y no hay bugs abiertos."]),
+        "",
+        "### Escenarios",
+        "",
+        "| ID | Capa | Prioridad | Estado |",
+        "|---|---|---|---|",
+        *[f"| {r['id']} | {r['capa']} | {r['prioridad'] or '—'} | {r['estado']} |" for r in rep["escenarios"]],
+        "",
+        "### Criterios de salida (de la Test Strategy)",
+        "",
+        *([f"- [ ] {c}" for c in rep["criterios_de_salida"]] or ["- La Test Strategy no define criterios de salida."]),
+    ]
+    return "\n".join(lines)
+
+
 # --------------------------------------------------------------------------- salida
 
 def _issues_md(issues: list[Issue]) -> list[str]:
@@ -462,7 +712,62 @@ def main(argv: list[str] | None = None) -> int:
     pv.add_argument("--json", action="store_true")
     pv.add_argument("--out")
 
+    pr = sub.add_parser("review", help="hallazgos de testabilidad en spec.md")
+    pr.add_argument("--spec", required=True, type=Path)
+    pr.add_argument("--json", action="store_true")
+    pr.add_argument("--out")
+
+    pt = sub.add_parser("tasks", help="tareas de QA para tasks.md (una por escenario sin tarea)")
+    pt.add_argument("--qa-dir", required=True, type=Path)
+    pt.add_argument("--tasks-file", required=True, type=Path, help="tasks.md de la feature")
+    pt.add_argument("--write", action="store_true", help="agregar las tareas a tasks.md (si no, solo mostrarlas)")
+
+    pp = sub.add_parser("report", help="veredicto de cierre a partir de verify, prioridades y bugs")
+    pp.add_argument("--qa-dir", required=True, type=Path)
+    pp.add_argument("--tests", nargs="*", type=Path, default=[])
+    pp.add_argument("--results", nargs="*", type=Path, default=[])
+    pp.add_argument("--bugs", nargs="*", type=Path, default=[], help="archivos .md con tabla de bugs (Severidad y Estado)")
+    pp.add_argument("--strict", action="store_true", help="falla también con APTO CON RIESGOS")
+    pp.add_argument("--json", action="store_true")
+    pp.add_argument("--out")
+
     a = p.parse_args(argv)
+
+    if a.cmd == "review":
+        if not a.spec.exists():
+            sys.stderr.write(f"No existe: {a.spec}\n")
+            return 2
+        issues = review(a.spec)
+        if a.json:
+            _emit(json.dumps({"issues": [asdict(i) for i in issues]}, ensure_ascii=False, indent=2), a.out)
+        else:
+            _emit(review_markdown(a.spec, issues), a.out)
+        return 0
+
+    if a.cmd == "tasks":
+        if not a.tasks_file.exists():
+            sys.stderr.write(f"No existe: {a.tasks_file}\n")
+            return 2
+        new, block = qa_tasks(a.qa_dir, a.tasks_file)
+        if not new:
+            sys.stdout.write("Sin tareas nuevas: todos los escenarios ya tienen tarea en tasks.md.\n")
+            return 0
+        if a.write:
+            current = a.tasks_file.read_text(encoding="utf-8")
+            a.tasks_file.write_text(current.rstrip("\n") + "\n" + block, encoding="utf-8")
+            sys.stdout.write(f"Se agregaron {len(new)} tareas a {a.tasks_file}:\n")
+        sys.stdout.write(block)
+        return 0
+
+    if a.cmd == "report":
+        missing = [str(f) for f in [*a.tests, *a.results, *a.bugs] if not f.exists()]
+        if missing:
+            sys.stderr.write(f"No existe: {', '.join(missing)}\n")
+            return 2
+        rep = report(a.qa_dir, a.tests, a.results, a.bugs)
+        _emit(json.dumps(rep, ensure_ascii=False, indent=2) if a.json else report_markdown(rep), a.out)
+        bad = {"NO APTO", "SIN CASOS"} | ({"APTO CON RIESGOS"} if a.strict else set())
+        return 1 if rep["veredicto_sugerido"] in bad else 0
 
     if a.cmd == "lint":
         scenarios, issues = lint(a.qa_dir, a.spec)

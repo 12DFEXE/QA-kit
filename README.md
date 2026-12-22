@@ -15,10 +15,10 @@ especificaciones, prueba manual por historia y plantillas de automatización en 
 ## Orden de uso
 
 1. **onboarding**: `qa_onboard.py <repos>` + `/qa-onboard` → `qa-map/mapa-qa.md`, con el sistema, los riesgos y el stack sugerido.
-2. **sdd**: por cada historia, `/speckit-qa-impact` arma la Test Strategy, `/speckit-qa-bdd` escribe los escenarios y `/speckit-qa-gate` aprueba la historia antes de implementar.
+2. **sdd**: por cada historia, `/speckit-qa-review` revisa la spec, `/speckit-qa-impact` arma la Test Strategy, `/speckit-qa-bdd` escribe los escenarios, `/speckit-qa-tasks` suma las tareas de automatización y `/speckit-qa-gate` aprueba la historia antes de implementar.
 3. **automation**: automatizar los escenarios en su capa, con el stack del proyecto. El ID va en el nombre del test.
 4. **manual**: `qa_manual.py new --features specs/<feature>/qa` para lo que se prueba a mano. Después `check` y `report`.
-5. **sdd verify**: `/speckit-qa-verify` cruza cada escenario con los tests y los resultados, y da el estado de la historia.
+5. **sdd verify y report**: `/speckit-qa-verify` cruza cada escenario con los tests y los resultados; `/speckit-qa-report` cierra la historia con un veredicto (APTO, APTO CON RIESGOS o NO APTO).
 
 ## Regla clave
 
