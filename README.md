@@ -32,6 +32,7 @@ no quien automatiza. El mismo ID sigue al escenario en el `.feature`, el caso ma
 - Python 3.10+ para los scripts de `onboarding/`, `sdd/` y `manual/`, que no tienen dependencias.
 - Spec Kit (`specify`) para la extensión `sdd/`.
 - Para cada stack de `automation/`, lo que indique su README: Node 20+, .NET 10, JDK 21+ o Python con `uv`.
+- Para correr los ejemplos de automation: Node 20+ para la [demo-app](automation/demo-app/) local (ver [automation/README](automation/README.md)).
 
 ## Verificar el kit
 

@@ -7,9 +7,11 @@ using Xunit.Abstractions;
 namespace QaKit.Tests.Tests.Api;
 
 /// <summary>US1 · API de posts</summary>
-public sealed class PostsTests(ITestOutputHelper output) : IDisposable
+public sealed class PostsTests(ITestOutputHelper output) : IAsyncLifetime
 {
-    private readonly PostsClient _posts = new(output);
+    private PostsClient _posts = null!;
+
+    public async Task InitializeAsync() => _posts = new PostsClient(output, await ApiSession.TokenAsync());
 
     [Fact(DisplayName = "@US1-S01 obtener un post existente devuelve el recurso completo")]
     [Trait(Layer.Name, Layer.Api), Trait(Scenario.Name, "US1-S01")]
@@ -43,5 +45,20 @@ public sealed class PostsTests(ITestOutputHelper output) : IDisposable
         Assert.True(creado.Id > 0);
     }
 
-    public void Dispose() => _posts.Dispose();
+    [Fact(DisplayName = "@US1-S05 crear un post sin token devuelve 401")]
+    [Trait(Layer.Name, Layer.Api), Trait(Scenario.Name, "US1-S05")]
+    public async Task CreatePostWithoutToken()
+    {
+        using var anonymous = new PostsClient(output);
+
+        var response = await anonymous.CreateAsync(new NewPost(1, "sin token", "-"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    public Task DisposeAsync()
+    {
+        _posts.Dispose();
+        return Task.CompletedTask;
+    }
 }

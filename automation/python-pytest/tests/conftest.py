@@ -6,9 +6,12 @@ Uso:
     uv run pytest --scenario US<n>-S<nn>  # solo un escenario (acepta varios, separados por coma)
 """
 
+from urllib.parse import urlparse
+
 import pytest
 
 from qakit import config, qa_rule
+from qakit.api.auth_client import AuthClient, login_quietly
 from qakit.api.posts_client import PostsClient
 
 
@@ -61,10 +64,49 @@ def browser_type_launch_args(browser_type_launch_args: dict) -> dict:
     return {**browser_type_launch_args, "headless": config.HEADLESS}
 
 
+@pytest.fixture(scope="session")
+def ui_session_state(user_login) -> dict:
+    """Cookies de sesión del usuario de prueba, en formato storage_state de Playwright.
+
+    Para que un módulo E2E arranque ya logueado (sin pasar por la pantalla de login):
+        @pytest.fixture
+        def browser_context_args(browser_context_args, ui_session_state):
+            return {**browser_context_args, "storage_state": ui_session_state}
+    """
+    host = urlparse(config.UI_BASE_URL).hostname
+    cookies = [
+        {"name": c.name, "value": c.value, "domain": host, "path": c.path or "/", "httpOnly": True, "secure": False, "sameSite": "Lax"}
+        for c in user_login.cookies
+    ]
+    return {"cookies": cookies, "origins": []}
+
+
 # --- API ---
 
+@pytest.fixture(scope="session")
+def user_login():
+    """Ingresa UNA vez por corrida (sin log) y reutiliza token y cookie en todos los tests."""
+    return login_quietly(config.credentials())
+
+
 @pytest.fixture
-def posts_client():
+def posts_client(user_login):
+    """Cliente de posts autenticado con el token del usuario de prueba."""
+    client = PostsClient(token=user_login.json()["token"])
+    yield client
+    client.close()
+
+
+@pytest.fixture
+def anonymous_posts_client():
+    """Cliente de posts SIN token, para probar los 401."""
     client = PostsClient()
+    yield client
+    client.close()
+
+
+@pytest.fixture
+def auth_client():
+    client = AuthClient()
     yield client
     client.close()

@@ -194,10 +194,11 @@ def cmd_new(us: str, title: str, root: Path, features: Path | None, force: bool)
     (target / "evidencia" / ".gitkeep").touch()
 
     if features:
-        cases = cases_from_features(features)
-        foreign = [c["id"] for c in cases if c["id"] and not c["id"].startswith(us + "-")]
+        all_cases = cases_from_features(features)
+        cases = [c for c in all_cases if c["id"].startswith(us + "-")]
+        foreign = [c["id"] for c in all_cases if c not in cases]
         if foreign:
-            sys.stderr.write(f"Aviso: casos de otra historia en los .feature: {', '.join(foreign)}\n")
+            sys.stderr.write(f"Aviso: se ignoran casos de otra historia: {', '.join(foreign)}\n")
         rows = [
             "| " + " | ".join(_md_cell(c[k]) for k in ("id", "caso", "capa", "prioridad", "precondiciones", "pasos", "esperado")) + " |"
             for c in cases

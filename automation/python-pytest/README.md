@@ -4,6 +4,8 @@ Plantilla de automatización en Python con pytest: capa **API** (requests) y cap
 
 **Requisitos:** Python 3.11+ y [uv](https://docs.astral.sh/uv/).
 
+**Antes de correr:** levantar [demo-app](../demo-app/) y definir `QA_USER` / `QA_PASSWORD` (las mismas que la demo-app).
+
 ```bash
 uv sync                                  # crea .venv e instala dependencias
 uv run playwright install chromium       # una vez
@@ -21,8 +23,10 @@ uv run pytest --scenario=@US1-S03        # con @ usar "=" (pytest toma "@x" suel
 
 **Evidencia al fallar:** captura y trace de Playwright en `reports/artifacts`. API registra el request y la response en el log, que pytest muestra cuando el test falla. `Authorization` y `Cookie` quedan ocultos.
 
-**Configuración:** `UI_BASE_URL`, `API_BASE_URL` y `HEADLESS=false`. Los secretos van en variables de entorno, nunca en el repo.
+**Configuración:** copiar `.env.example` a `.env` (o `.env.<TEST_ENV>`) y completar `QA_USER` / `QA_PASSWORD`; las variables de entorno tienen prioridad. Ver [automation/README](../README.md#configuración-por-entorno). Los `.env` no se versionan.
+
+**Autenticación:** la fixture de sesión `user_login` hace login una sola vez; `posts_client` usa el token y `anonymous_posts_client` no. Los E2E que necesitan sesión piden `ui_session_state` como `storage_state` del contexto (ver `tests/e2e/test_secure.py`).
 
 **Reportes:** `reports/junit.xml`. Cada caso lleva `<property name="scenario" value="US<n>-S<nn>"/>`, que lee `sdd verify`.
 
-Estado: funcional. Ejemplos contra una demo pública.
+Estado: funcional. Ejemplos contra la [demo-app](../demo-app/) local.

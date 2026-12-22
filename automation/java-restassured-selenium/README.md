@@ -4,6 +4,8 @@ Plantilla de automatización en Java 21+ con JUnit: capa **API** (REST Assured 7
 
 **Requisitos:** JDK 21+ y Chrome. No hace falta instalar Maven: el wrapper (`mvnw`) lo descarga solo. Selenium Manager resuelve el driver de Chrome.
 
+**Antes de correr:** levantar [demo-app](../demo-app/) y definir `QA_USER` / `QA_PASSWORD` (las mismas que la demo-app).
+
 ```bash
 ./mvnw test                     # toda la suite   (Windows: .\mvnw.cmd test)
 ./mvnw test -Dgroups=api        # solo capa API
@@ -19,8 +21,10 @@ Plantilla de automatización en Java 21+ con JUnit: capa **API** (REST Assured 7
 
 **Evidencia al fallar:** E2E guarda captura, HTML y URL en `target/evidence/<Clase.metodo>/`. API imprime el request y la response cuando falla una validación, con las credenciales ocultas.
 
-**Configuración:** `UI_BASE_URL`, `API_BASE_URL` y `HEADLESS=false`. Los secretos van en variables de entorno, nunca en el repo.
+**Configuración:** copiar `.env.example` a `.env` (o `.env.<TEST_ENV>`) y completar `QA_USER` / `QA_PASSWORD`; las variables de entorno tienen prioridad. Ver [automation/README](../README.md#configuración-por-entorno). Los `.env` no se versionan.
+
+**Autenticación:** `ApiSession` hace login una sola vez por corrida y guarda token y cookie de sesión. `new PostsClient()` usa el token; `PostsClient.anonymous()` no (para probar el 401). En E2E, `SecurePage.openLoggedIn()` entra con la cookie de sesión.
 
 **Reportes:** `target/surefire-reports/TEST-*.xml` (XML JUnit). Surefire está configurado para usar el `@DisplayName`, así el ID aparece en el reporte y `sdd verify` lo puede leer.
 
-Estado: funcional. Ejemplos contra una demo pública.
+Estado: funcional. Ejemplos contra la [demo-app](../demo-app/) local.

@@ -26,7 +26,7 @@ _Actualizado: 2026-12-20 18:58 por `qa_manual.py report`._
 
 ## Resumen
 
-Historia de ejemplo del kit. Se ejecutaron los 4 casos en la demo pública. US1-S03 falló (BUG-01, simulado) y pasó en el re-test. US1-S04 quedó bloqueado por el entorno.
+Historia de ejemplo del kit. Se ejecutaron los 4 casos en la demo-app local. US1-S03 falló (BUG-01, simulado) y pasó en el re-test. US1-S04 quedó bloqueado por el entorno.
 
 ## Riesgos y pendientes
 

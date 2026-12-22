@@ -9,15 +9,29 @@ export interface Post {
 
 export type NewPost = Omit<Post, 'id'>;
 
-/** Cliente del recurso /posts. Los tests hablan con la API solo a través de clientes como este. */
+/**
+ * Cliente del recurso /api/posts. Los tests hablan con la API solo a través de clientes como este.
+ * Con token, envía Authorization: Bearer; sin token, sirve para probar los 401.
+ */
 export class PostsClient {
-  constructor(private readonly request: APIRequestContext) {}
+  constructor(
+    private readonly request: APIRequestContext,
+    private readonly token?: string,
+  ) {}
+
+  private get headers(): Record<string, string> {
+    return this.token ? { Authorization: `Bearer ${this.token}` } : {};
+  }
 
   get(id: number): Promise<APIResponse> {
-    return this.request.get(`/posts/${id}`);
+    return this.request.get(`/api/posts/${id}`, { headers: this.headers });
   }
 
   create(post: NewPost): Promise<APIResponse> {
-    return this.request.post('/posts', { data: post });
+    return this.request.post('/api/posts', { data: post, headers: this.headers });
+  }
+
+  delete(id: number): Promise<APIResponse> {
+    return this.request.delete(`/api/posts/${id}`, { headers: this.headers });
   }
 }

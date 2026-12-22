@@ -1,12 +1,13 @@
+using System.Text.RegularExpressions;
 using Xunit.Abstractions;
 
 namespace QaKit.Tests.Support;
 
 /// <summary>
 /// Escribe cada request y response en la salida del test (visible en el resultado y en el .trx).
-/// Redacta Authorization y Cookie: nunca deja credenciales en los reportes.
+/// Oculta credenciales: headers Authorization/Cookie y campos JSON como password o token.
 /// </summary>
-public sealed class HttpLoggingHandler(ITestOutputHelper output) : DelegatingHandler(new HttpClientHandler())
+public sealed partial class HttpLoggingHandler(ITestOutputHelper output) : DelegatingHandler(new HttpClientHandler())
 {
     private const int MaxBody = 2000;
     private static readonly string[] Sensitive = ["Authorization", "Cookie", "Set-Cookie", "X-Api-Key"];
@@ -26,6 +27,13 @@ public sealed class HttpLoggingHandler(ITestOutputHelper output) : DelegatingHan
     private static string Headers(System.Net.Http.Headers.HttpHeaders headers) =>
         string.Concat(headers.Select(h => $"\n   {h.Key}: {(Sensitive.Contains(h.Key, StringComparer.OrdinalIgnoreCase) ? "***" : string.Join(",", h.Value))}"));
 
-    private static string Body(string body) =>
-        body.Length == 0 ? "" : "\n   " + (body.Length > MaxBody ? body[..MaxBody] + "…(truncado)" : body);
+    private static string Body(string body)
+    {
+        if (body.Length == 0) return "";
+        body = SecretField().Replace(body, "\"$1\":\"***\"");
+        return "\n   " + (body.Length > MaxBody ? body[..MaxBody] + "…(truncado)" : body);
+    }
+
+    [GeneratedRegex("\"(password|token|access_token|refresh_token|secret)\"\\s*:\\s*\"[^\"]*\"", RegexOptions.IgnoreCase)]
+    private static partial Regex SecretField();
 }

@@ -79,6 +79,8 @@
         <configuration>
           <groups>${groups}</groups>
           <argLine>-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8</argLine>
+          <!-- El log de requests/responses de cada clase queda en target/surefire-reports/<clase>-output.txt -->
+          <redirectTestOutputToFile>true</redirectTestOutputToFile>
           <!-- El reporte XML usa el @DisplayName (que lleva el ID @US<n>-S<nn>) en vez del nombre del método -->
           <statelessTestsetReporter implementation="org.apache.maven.plugin.surefire.extensions.junit5.JUnit5Xml30StatelessReporter">
             <usePhrasedTestSuiteClassName>true</usePhrasedTestSuiteClassName>

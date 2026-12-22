@@ -1,10 +1,10 @@
 package qakit.tests.api;
 
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.emptyOrNullString;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -44,5 +44,14 @@ class PostsTest {
             .body("title", equalTo(nuevo.title()))
             .body("body", equalTo(nuevo.body()))
             .body("id", greaterThan(0));
+    }
+
+    @Test
+    @Tag("US1-S05")
+    @DisplayName("@US1-S05 crear un post sin token devuelve 401")
+    void createPostWithoutToken() {
+        PostsClient.anonymous().create(new NewPost(1, "sin token", "-"))
+            .then()
+            .statusCode(401);
     }
 }

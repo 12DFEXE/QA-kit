@@ -63,8 +63,8 @@ class NewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             story = qa_manual.cmd_new("US1", "Demo", Path(tmp), SDD_EXAMPLE, False)
             cases = qa_manual.read_table(story / "02-casos.md", ("id", "capa"))
-            self.assertEqual([c["id"] for c in cases], ["US1-S01", "US1-S02", "US1-S03", "US1-S04"])
-            self.assertEqual([c["capa"] for c in cases], ["api", "api", "e2e", "e2e"])
+            self.assertEqual([c["id"] for c in cases], ["US1-S01", "US1-S02", "US1-S03", "US1-S04", "US1-S05"])
+            self.assertEqual([c["capa"] for c in cases], ["api", "api", "e2e", "e2e", "api"])
             self.assertEqual(cases[0]["prioridad"], "Alta")  # tomado de strategy.md
             self.assertEqual(qa_manual.cmd_check(story), [])
 

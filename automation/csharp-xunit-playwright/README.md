@@ -4,6 +4,8 @@ Plantilla de automatización en C# (.NET 10) con xUnit: capa **API** (HttpClient
 
 **Requisitos:** .NET SDK 10 y PowerShell 7 (`pwsh`) para instalar el navegador.
 
+**Antes de correr:** levantar [demo-app](../demo-app/) y definir `QA_USER` / `QA_PASSWORD` (las mismas que la demo-app).
+
 ```bash
 cd QaKit.Tests
 dotnet build
@@ -22,6 +24,8 @@ dotnet test --logger "trx;LogFileName=results.trx" --results-directory ../report
 
 **Evidencia al fallar:** E2E guarda captura y trace en `reports/evidence/<test>/`, y cada contexto del navegador se cierra siempre. API escribe el request y la response en la salida del test, con `Authorization` y `Cookie` ocultos.
 
-**Configuración:** `UI_BASE_URL`, `API_BASE_URL` y `HEADLESS=false`. Los secretos van en variables de entorno, nunca en el repo.
+**Configuración:** copiar `.env.example` a `.env` (o `.env.<TEST_ENV>`) y completar `QA_USER` / `QA_PASSWORD`; las variables de entorno tienen prioridad. Ver [automation/README](../README.md#configuración-por-entorno). Los `.env` no se versionan.
 
-Estado: funcional. Ejemplos contra una demo pública.
+**Autenticación:** `ApiSession.TokenAsync()` hace login una sola vez por corrida y comparte el token (`new PostsClient(output, token)`; sin token para probar el 401). Los E2E que necesitan sesión usan `browser.RunAsync(..., authenticated: true)`, que reutiliza el estado de login.
+
+Estado: funcional. Ejemplos contra la [demo-app](../demo-app/) local.

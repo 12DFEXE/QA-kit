@@ -1,7 +1,10 @@
 import { test as base, expect } from '@playwright/test';
+import { AuthClient } from './api/auth-client';
 import { PostsClient } from './api/posts-client';
+import { env } from './config/env';
 import { AddRemovePage } from './pages/add-remove-page';
 import { DropdownPage } from './pages/dropdown-page';
+import { SecurePage } from './pages/secure-page';
 
 const ID = /^@US\d+-S\d{2,}\b/;
 const LAYERS = ['@unit', '@api', '@e2e'];
@@ -22,14 +25,24 @@ export function qaRuleViolations(title: string, tags: string[], project: string)
   return errors;
 }
 
-type Fixtures = {
+type TestFixtures = {
   qaRule: void;
+  /** Cliente de posts autenticado con el token del usuario de prueba. */
   posts: PostsClient;
+  /** Cliente de posts SIN token, para probar los 401. */
+  anonymousPosts: PostsClient;
+  auth: AuthClient;
   addRemovePage: AddRemovePage;
   dropdownPage: DropdownPage;
+  securePage: SecurePage;
 };
 
-export const test = base.extend<Fixtures>({
+type WorkerFixtures = {
+  /** Token del usuario de prueba: se pide UNA vez por worker y se reutiliza. */
+  apiToken: string;
+};
+
+export const test = base.extend<TestFixtures, WorkerFixtures>({
   qaRule: [
     async ({}, use, testInfo) => {
       const errors = qaRuleViolations(testInfo.title, testInfo.tags, testInfo.project.name);
@@ -38,9 +51,21 @@ export const test = base.extend<Fixtures>({
     },
     { auto: true },
   ],
-  posts: async ({ request }, use) => use(new PostsClient(request)),
+  apiToken: [
+    async ({ playwright }, use) => {
+      const request = await playwright.request.newContext({ baseURL: env.apiBaseUrl });
+      const token = await new AuthClient(request).token(env.credentials());
+      await request.dispose();
+      await use(token);
+    },
+    { scope: 'worker' },
+  ],
+  posts: async ({ request, apiToken }, use) => use(new PostsClient(request, apiToken)),
+  anonymousPosts: async ({ request }, use) => use(new PostsClient(request)),
+  auth: async ({ request }, use) => use(new AuthClient(request)),
   addRemovePage: async ({ page }, use) => use(new AddRemovePage(page)),
   dropdownPage: async ({ page }, use) => use(new DropdownPage(page)),
+  securePage: async ({ page }, use) => use(new SecurePage(page)),
 });
 
 export { expect };

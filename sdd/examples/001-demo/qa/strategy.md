@@ -1,4 +1,4 @@
-# Test Strategy — US1 Demo de posts y elementos de UI
+# Test Strategy — Demo de posts, elementos de UI y acceso (US1, US2)
 
 > Generado por `speckit.qa.impact` y completado por `speckit.qa.bdd`.
 
@@ -8,8 +8,9 @@
 |---|---|---|---|
 | API `/posts` | Lectura y alta de posts | Medio | Contrato consumido por la UI |
 | UI elementos | Alta/baja dinámica y dropdown | Bajo | Sin persistencia |
+| Autenticación | Login por API y sesión de UI | Alto | Protege la creación de datos y el área privada |
 
-**Fuera de alcance:** edición y borrado de posts, autenticación.
+**Fuera de alcance:** edición de posts, registro de usuarios y recuperación de clave.
 
 ## 2. Enfoque por capa
 
@@ -27,11 +28,16 @@
 | US1-S02 | Crear un post devuelve 201 con los datos enviados | api | FR-002 | Alta |
 | US1-S03 | Agregar y borrar un elemento | e2e | FR-003 | Media |
 | US1-S04 | Elegir una opción del dropdown la deja seleccionada | e2e | FR-004 | Baja |
+| US1-S05 | Crear un post sin token devuelve 401 | api | FR-005 | Alta |
+| US2-S01 | Ingresar con credenciales válidas devuelve un token | api | FR-006 | Alta |
+| US2-S02 | Ingresar con una clave incorrecta devuelve 401 | api | FR-006 | Alta |
+| US2-S03 | Un usuario que ingresó ve su nombre en el área privada | e2e | FR-007 | Alta |
 
 ## 4. Entornos y datos
 
-- **Entornos:** demo pública (`UI_BASE_URL`, `API_BASE_URL`).
-- **Datos:** el post `1` existe; los posts creados no persisten.
+- **Entornos:** `automation/demo-app` local (`UI_BASE_URL`, `API_BASE_URL`, elegidos con `TEST_ENV`).
+- **Datos:** el post `1` existe al arrancar; los datos viven en memoria.
+- **Credenciales:** `QA_USER` y `QA_PASSWORD` por entorno; en CI se generan al azar en cada corrida.
 
 ## 5. Criterios de salida
 

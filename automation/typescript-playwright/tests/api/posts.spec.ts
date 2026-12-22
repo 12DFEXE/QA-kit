@@ -23,4 +23,10 @@ test.describe('US1 · API de posts', () => {
     expect(creado).toMatchObject(nuevo);
     expect(creado.id).toEqual(expect.any(Number));
   });
+
+  test('@US1-S05 crear un post sin token devuelve 401', { tag: '@api' }, async ({ anonymousPosts }) => {
+    const response = await anonymousPosts.create({ userId: 1, title: 'sin token', body: '-' });
+
+    expect(response.status()).toBe(401);
+  });
 });

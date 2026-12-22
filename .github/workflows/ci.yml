@@ -38,6 +38,7 @@ jobs:
         working-directory: automation/typescript-playwright
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/demo-app
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -68,6 +69,7 @@ jobs:
         working-directory: automation/csharp-xunit-playwright/QaKit.Tests
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/demo-app
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
@@ -96,6 +98,7 @@ jobs:
         working-directory: automation/java-restassured-selenium
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/demo-app
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -124,6 +127,7 @@ jobs:
         working-directory: automation/python-pytest
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/demo-app
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
       - run: uv run playwright install --with-deps chromium

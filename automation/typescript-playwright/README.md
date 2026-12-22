@@ -4,6 +4,8 @@ Plantilla de automatización en TypeScript con Playwright: capa **API** (request
 
 **Requisitos:** Node 20+.
 
+**Antes de correr:** levantar [demo-app](../demo-app/) y definir `QA_USER` / `QA_PASSWORD` (las mismas que la demo-app).
+
 ```bash
 npm install
 npm run setup                 # descarga Chromium para Playwright (una vez)
@@ -22,8 +24,10 @@ npm run report                # abre el reporte HTML
 
 **Evidencia al fallar:** captura y trace (`npx playwright show-trace`) en `reports/artifacts`. En API, el trace incluye el request y la response.
 
-**Configuración:** `UI_BASE_URL`, `API_BASE_URL` y `HEADLESS=false` (para ver el navegador). Los secretos van en variables de entorno, nunca en el repo.
+**Configuración:** copiar `.env.example` a `.env` (o `.env.<TEST_ENV>`) y completar `QA_USER` / `QA_PASSWORD`; las variables de entorno tienen prioridad. Ver [automation/README](../README.md#configuración-por-entorno). Los `.env` no se versionan.
+
+**Autenticación:** el proyecto `setup` (`tests/setup/session.setup.ts`) hace login una vez y guarda la sesión en `reports/.auth/session.json`, que usan los E2E. La capa API recibe el token por la fixture de worker `apiToken` (fixtures `posts` con token y `anonymousPosts` sin token). Ojo: el trace de un test de login fallido contiene el body del request; no compartas traces de entornos reales.
 
 **Reportes:** `reports/html` y `reports/junit.xml`.
 
-Estado: funcional. Ejemplos contra una demo pública (the-internet.herokuapp.com y jsonplaceholder.typicode.com).
+Estado: funcional. Ejemplos contra la [demo-app](../demo-app/) local.

@@ -1,0 +1,27 @@
+name: Levantar demo-app
+description: Arranca automation/demo-app con un usuario de prueba y una clave aleatoria por corrida.
+runs:
+  using: composite
+  steps:
+    - name: Credenciales aleatorias y arranque
+      shell: bash
+      run: |
+        password="$(openssl rand -hex 24)"
+        echo "::add-mask::$password"
+        {
+          echo "QA_USER=qa-bot"
+          echo "QA_PASSWORD=$password"
+        } >> "$GITHUB_ENV"
+        mkdir -p "$RUNNER_TEMP/demo-app"
+        QA_USER=qa-bot QA_PASSWORD="$password" \
+          nohup node automation/demo-app/server.js > "$RUNNER_TEMP/demo-app/server.log" 2>&1 &
+        for _ in $(seq 1 30); do
+          if curl -fsS http://localhost:3000/api/health > /dev/null; then
+            echo "demo-app lista en http://localhost:3000"
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "::error::demo-app no respondió en 30 s"
+        cat "$RUNNER_TEMP/demo-app/server.log"
+        exit 1

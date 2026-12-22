@@ -1,4 +1,4 @@
-# Especificación: Demo de posts y elementos de UI
+# Especificación: Demo de posts, elementos de UI y acceso
 
 Ejemplo mínimo con la forma de un `spec.md` de Spec Kit, para probar la extensión QA.
 
@@ -15,9 +15,22 @@ Como usuario quiero consultar y crear posts y manejar elementos de la página pa
 3. **Dado** la página de elementos, **cuando** agrego y borro un elemento, **entonces** la lista se actualiza.
 4. **Dado** el dropdown, **cuando** elijo una opción, **entonces** queda seleccionada.
 
+### User Story 2 - Ingresar con usuario y clave (Prioridad: P1)
+
+Como usuario registrado quiero ingresar con mi usuario y clave para usar las funciones privadas.
+
+**Escenarios de aceptación**
+
+1. **Dado** credenciales válidas, **cuando** ingreso por la API, **entonces** obtengo un token.
+2. **Dado** una clave incorrecta, **cuando** intento ingresar, **entonces** se rechaza el acceso.
+3. **Dado** que ingresé, **cuando** abro el área privada, **entonces** veo mi nombre de usuario.
+
 ## Requisitos
 
 - **FR-001**: El sistema DEBE devolver un post existente con `id`, `userId`, `title` y `body`.
 - **FR-002**: El sistema DEBE crear un post y responder 201 con los datos enviados y un `id`.
 - **FR-003**: La UI DEBE permitir agregar y borrar elementos dinámicamente.
 - **FR-004**: La UI DEBE permitir elegir una opción del dropdown y mantenerla seleccionada.
+- **FR-005**: Crear un post DEBE requerir un token válido; sin token se responde 401.
+- **FR-006**: El ingreso con credenciales válidas DEBE devolver un token; con credenciales inválidas, 401.
+- **FR-007**: El área privada DEBE mostrar el usuario que ingresó y exigir sesión.

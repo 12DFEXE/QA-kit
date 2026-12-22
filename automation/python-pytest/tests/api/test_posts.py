@@ -29,3 +29,10 @@ def test_crear_post_devuelve_201_con_datos_enviados(posts_client: PostsClient) -
     creado = response.json()
     assert {k: creado[k] for k in nuevo} == nuevo
     assert isinstance(creado["id"], int)
+
+
+@pytest.mark.scenario("US1-S05")
+def test_crear_post_sin_token_devuelve_401(anonymous_posts_client: PostsClient) -> None:
+    response = anonymous_posts_client.create({"userId": 1, "title": "sin token", "body": "-"})
+
+    assert response.status_code == 401
