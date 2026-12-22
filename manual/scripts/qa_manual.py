@@ -6,13 +6,17 @@ Sin dependencias (solo biblioteca estándar de Python 3.10+).
 Subcomandos:
   new     Crea la carpeta de una historia con las 5 partes (análisis, casos, ejecución, bugs, reporte).
           Con --features carga los casos desde los .feature de la extensión sdd (ID, capa, pasos).
-  check   Valida la consistencia: IDs y capas de los casos, ejecuciones y bugs que apuntan a casos reales.
+  check   Valida la consistencia: IDs y capas de los casos, ejecuciones (fecha, evidencia) y bugs que
+          apuntan a casos reales, credenciales escritas en archivos y el veredicto final. Con --features
+          compara los casos con los .feature de sdd.
+  sync    Actualiza 02-casos.md desde los .feature de sdd sin tocar ejecuciones ni bugs.
   report  Calcula métricas, sugiere un veredicto y las escribe en 05-reporte.md.
 
 Ejemplos:
   python qa_manual.py new US12 "Login con 2FA"
   python qa_manual.py new US1 "Demo" --features ../sdd/examples/001-demo/qa
-  python qa_manual.py check historias/US12-login-con-2fa
+  python qa_manual.py check historias/US12-login-con-2fa --features ../specs/012-login/qa
+  python qa_manual.py sync  historias/US12-login-con-2fa --features ../specs/012-login/qa
   python qa_manual.py report historias/US12-login-con-2fa
 """
 
@@ -41,6 +45,23 @@ BUG_STATES = ("abierto", "en curso", "resuelto", "verificado", "cerrado", "recha
 OPEN_STATES = ("abierto", "en curso", "resuelto")  # resuelto = falta verificar → sigue abierto para QA
 MARK_START = "<!-- qa-manual:metricas:inicio -->"
 MARK_END = "<!-- qa-manual:metricas:fin -->"
+CASE_COLUMNS = ("id", "caso", "capa", "prioridad", "precondiciones", "pasos", "resultado esperado")
+DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$")
+NO_VALUE = ("", "-", "—", "n/a", "na")
+VERDICTS = ("NO APTO", "APTO CON RIESGOS", "APTO")  # de más estricto a más permisivo
+CLOSED_STATES = ("verificado", "cerrado")
+TEXT_EXT = {".md", ".txt", ".log", ".json", ".har", ".csv", ".xml", ".yml", ".yaml"}
+SECRET_PATTERNS = (
+    ("clave o token con valor", re.compile(
+        r"(?i)\b(clave|contraseña|contrasena|password|passwd|pwd|secret|secreto|token|api[_-]?key|access[_-]?key)\b"
+        r"[\"']?\s*[:=]\s*[\"']?(?!<|\*{3}|\$|%|\{\{)([^\s\"'|<>,;]{6,})")),
+    ("encabezado Bearer", re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{16,}")),
+    ("clave privada", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("JWT", re.compile(r"\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}")),
+    ("token de GitHub", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}")),
+    ("clave de AWS", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+)
+ENV_REF = re.compile(r"^[A-Z][A-Z0-9_]{2,}$")  # QA_PASSWORD: nombre de variable, no un valor
 
 
 # --------------------------------------------------------------------------- utilidades
@@ -258,12 +279,32 @@ def cmd_check(folder: Path) -> list[Issue]:
         issues.append(Issue("warning", "M007", "No hay casos con ID válido todavía."))
 
     bug_ids = {b.get("bug", "").strip() for b in bugs}
+    today = dt.date.today()
+    last_run: dict[str, str] = {}
     for r in runs:
         where = f"03-ejecucion.md:{r['_line']}"
         sid = norm_id(r.get("id", ""))
         if sid is None or sid not in known:
             issues.append(Issue("error", "M010", f"La ejecución apunta a un caso inexistente: {r.get('id')!r}.", where))
+        fecha = r.get("fecha", "").strip()
+        m = DATE_RE.match(fecha)
+        try:
+            day = dt.date.fromisoformat(m.group(1)) if m else None
+        except ValueError:
+            day = None
+        if day is None:
+            issues.append(Issue("error", "M014", f"{sid or r.get('id')}: fecha inválida {fecha!r} (formato AAAA-MM-DD).", where))
+        elif day > today:
+            issues.append(Issue("error", "M015", f"{sid or r.get('id')}: fecha en el futuro ({fecha}).", where))
+        for ev in re.split(r"[,\s]+", r.get("evidencia", "").strip()):
+            if ev.lower() in NO_VALUE or ev.startswith(("http://", "https://")):
+                continue
+            ev = ev.strip("`")
+            if not ((folder / "evidencia" / ev).exists() or (folder / ev).exists()):
+                issues.append(Issue("error", "M016", f"{sid or r.get('id')}: la evidencia {ev!r} no existe en evidencia/.", where))
         res = r.get("resultado", "").strip().lower()
+        if sid and res in RESULTS:
+            last_run[sid] = res
         if res not in RESULTS:
             issues.append(Issue("error", "M011", f"Resultado inválido {r.get('resultado')!r} (Pasa, Falla, Bloqueado, No ejecutado).", where))
         bug = r.get("bug", "").strip()
@@ -281,7 +322,158 @@ def cmd_check(folder: Path) -> list[Issue]:
             issues.append(Issue("error", "M021", f"Bug {b.get('bug')}: severidad inválida {b.get('severidad')!r}.", where))
         if b.get("estado", "").lower() not in BUG_STATES:
             issues.append(Issue("error", "M022", f"Bug {b.get('bug')}: estado inválido {b.get('estado')!r}.", where))
+        if b.get("estado", "").lower() in CLOSED_STATES and sid and last_run.get(sid) == "falla":
+            issues.append(Issue("error", "M023", f"Bug {b.get('bug')} está {b.get('estado')} pero la última ejecución de {sid} falla: falta el re-test que lo respalde.", where))
+
+    issues += secret_issues(folder)
+    issues += verdict_issues(folder)
     return issues
+
+
+def secret_issues(folder: Path) -> list[Issue]:
+    """Credenciales escritas en los archivos de la historia o en evidencia de texto. Nunca muestra el valor."""
+    issues: list[Issue] = []
+    for f in sorted(folder.rglob("*")):
+        if not f.is_file() or f.suffix.lower() not in TEXT_EXT:
+            continue
+        try:
+            lines = f.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        for n, line in enumerate(lines, start=1):
+            for kind, rx in SECRET_PATTERNS:
+                m = rx.search(line)
+                if not m:
+                    continue
+                if kind == "clave o token con valor" and ENV_REF.match(m.group(2)):
+                    continue
+                rel = f.relative_to(folder).as_posix()
+                issues.append(Issue("error", "M030", f"Posible credencial ({kind}) escrita en {rel}: sacala del archivo y usá variables de entorno.", f"{rel}:{n}"))
+                break
+    return issues
+
+
+def final_verdict(folder: Path) -> tuple[str | None, bool]:
+    """(veredicto escrito en '## Veredicto final', tiene 'Aceptado por:')."""
+    report = folder / "05-reporte.md"
+    if not report.exists():
+        return None, False
+    text = report.read_text(encoding="utf-8")
+    m = re.search(r"^##\s*Veredicto final\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S | re.I)
+    if not m:
+        return None, False
+    body = re.sub(r"<!--.*?-->", "", m.group(1), flags=re.S)  # los comentarios de la plantilla no cuentan
+    first = next((l.strip() for l in body.splitlines() if l.strip()), "")
+    if first.startswith("<"):
+        return None, False
+    upper = first.upper().lstrip("*_ ")
+    verdict = next((v for v in sorted(VERDICTS, key=len, reverse=True) if upper.startswith(v)), None)
+    accepted = bool(re.search(r"aceptado por:\s*[^\s<]", body, re.I))
+    return verdict, accepted
+
+
+def verdict_issues(folder: Path) -> list[Issue]:
+    verdict, accepted = final_verdict(folder)
+    m = metrics(folder)
+    if verdict is None:
+        if m["total"] and not m["resultados"]["No ejecutado"]:  # ejecución terminada: el reporte debería cerrarse
+            return [Issue("warning", "M040", "Todos los casos tienen ejecución pero el veredicto final de 05-reporte.md no está completo.", "05-reporte.md")]
+        return []
+    suggested = m["veredicto_sugerido"]
+    if suggested in VERDICTS and VERDICTS.index(verdict) > VERDICTS.index(suggested) and not accepted:
+        return [Issue("error", "M041", f"El veredicto final ({verdict}) es más permisivo que el sugerido ({suggested}): agregá 'Aceptado por: <nombre o rol>' con quién acepta el riesgo.", "05-reporte.md")]
+    return []
+
+
+# --------------------------------------------------------------------------- sdd: comparar y sincronizar
+
+def story_us(folder: Path) -> str | None:
+    """US<n> de la historia: del nombre de la carpeta (US12-...) o, si no lo tiene, del ID más común de sus casos."""
+    prefix = folder.name.split("-", 1)[0].upper()
+    if US_RE.match(prefix):
+        return f"US{int(prefix[2:])}"
+    ids = [norm_id(c.get("id", "")) for c in load(folder)[0]]
+    stories = [i.split("-")[0] for i in ids if i]
+    return max(set(stories), key=stories.count) if stories else None
+
+
+def story_cases_from_features(folder: Path, features: Path) -> list[dict[str, str]]:
+    us = story_us(folder)
+    if us is None:
+        raise SystemExit(f"No se pudo saber la historia de {folder}: nombrá la carpeta US<n>-... o cargá al menos un caso.")
+    return [c for c in cases_from_features(features) if c["id"].startswith(us + "-")]
+
+
+def features_issues(folder: Path, features: Path) -> list[Issue]:
+    """Compara 02-casos.md con los .feature de sdd: sdd define ID, título, capa y prioridad."""
+    issues: list[Issue] = []
+    cases, _, _ = load(folder)
+    mine = {norm_id(c.get("id", "")): c for c in cases if norm_id(c.get("id", ""))}
+    theirs = {c["id"]: c for c in story_cases_from_features(folder, features)}
+    for sid, fc in theirs.items():
+        c = mine.get(sid)
+        if c is None:
+            issues.append(Issue("error", "M050", f"{sid} está en los .feature pero no tiene caso: corré sync."))
+            continue
+        where = f"02-casos.md:{c['_line']}"
+        if c.get("capa", "").lower().strip("@ ") != fc["capa"]:
+            issues.append(Issue("error", "M052", f"{sid}: la capa ({c.get('capa')}) no coincide con el .feature ({fc['capa']}).", where))
+        if fc["prioridad"] and c.get("prioridad", "").lower() != fc["prioridad"].lower():
+            issues.append(Issue("warning", "M053", f"{sid}: la prioridad ({c.get('prioridad') or 'vacía'}) no coincide con la Test Strategy ({fc['prioridad']}).", where))
+        if c.get("caso", "").strip() != fc["caso"].strip():
+            issues.append(Issue("warning", "M054", f"{sid}: el título no coincide con el .feature ('{fc['caso']}'): corré sync.", where))
+    for sid, c in mine.items():
+        if sid not in theirs:
+            issues.append(Issue("warning", "M051", f"{sid} ya no está en los .feature: revisá si se renombró o se quitó.", f"02-casos.md:{c['_line']}"))
+    return issues
+
+
+def _row(values: dict[str, str], header: list[str]) -> str:
+    return "| " + " | ".join(_md_cell(values.get(h, "")) for h in header) + " |"
+
+
+def cmd_sync(folder: Path, features: Path, steps: bool) -> list[str]:
+    """Actualiza 02-casos.md desde los .feature. Devuelve la lista de cambios."""
+    path = folder / "02-casos.md"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    start = next((i for i, l in enumerate(lines) if l.strip().startswith("|")
+                  and all(c in [x.lower() for x in _cells(l)] for c in ("id", "capa"))), None)
+    if start is None:
+        raise SystemExit(f"No se encontró la tabla de casos en {path}.")
+    end = start + 1
+    while end < len(lines) and lines[end].strip().startswith("|"):
+        end += 1
+    header = [c.lower() for c in _cells(lines[start])]
+    existing = []
+    for l in lines[start + 2:end]:
+        row = dict(zip(header, _cells(l)))
+        if not row.get("caso", "").startswith("<"):
+            existing.append(row)
+    by_id = {norm_id(r.get("id", "")): r for r in existing if norm_id(r.get("id", ""))}
+
+    changes: list[str] = []
+    order: list[dict[str, str]] = []
+    for fc in story_cases_from_features(folder, features):
+        source = {"id": fc["id"], "caso": fc["caso"], "capa": fc["capa"], "prioridad": fc["prioridad"],
+                  "precondiciones": fc["precondiciones"], "pasos": fc["pasos"], "resultado esperado": fc["esperado"]}
+        row = by_id.pop(fc["id"], None)
+        if row is None:
+            order.append(source)
+            changes.append(f"+ {fc['id']}: caso nuevo")
+            continue
+        owned = ["caso", "capa", "prioridad"] + (["precondiciones", "pasos", "resultado esperado"] if steps else [])
+        diff = [k for k in owned if source[k] and row.get(k, "") != source[k]]
+        for k in diff:
+            row[k] = source[k]
+        if diff:
+            changes.append(f"~ {fc['id']}: {', '.join(diff)}")
+        order.append(row)
+    for sid, row in by_id.items():  # casos que ya no están en los .feature: se conservan (pueden tener ejecuciones)
+        order.append(row)
+        changes.append(f"? {sid}: ya no está en los .feature (se conserva)")
+    new_rows = [_row(r, header) for r in order]
+    path.write_text("\n".join(lines[:start + 2] + new_rows + lines[end:]) + "\n", encoding="utf-8")
+    return changes
 
 
 # --------------------------------------------------------------------------- report
@@ -382,7 +574,12 @@ def main(argv: list[str] | None = None) -> int:
     pn.add_argument("--force", action="store_true")
     pc = sub.add_parser("check", help="validar una historia")
     pc.add_argument("carpeta", type=Path)
+    pc.add_argument("--features", type=Path, help="carpeta qa/ de sdd: compara los casos con los .feature")
     pc.add_argument("--json", action="store_true")
+    ps = sub.add_parser("sync", help="actualizar 02-casos.md desde los .feature de sdd")
+    ps.add_argument("carpeta", type=Path)
+    ps.add_argument("--features", type=Path, required=True, help="carpeta qa/ de sdd (o un .feature)")
+    ps.add_argument("--pasos", action="store_true", help="pisar también precondiciones, pasos y resultado esperado")
     pr = sub.add_parser("report", help="calcular métricas y actualizar 05-reporte.md")
     pr.add_argument("carpeta", type=Path)
     pr.add_argument("--json", action="store_true")
@@ -392,8 +589,16 @@ def main(argv: list[str] | None = None) -> int:
         target = cmd_new(a.us, a.titulo, a.root, a.features, a.force)
         print(f"Historia creada en {target}")
         return 0
+    if a.cmd == "sync":
+        changes = cmd_sync(a.carpeta, a.features, a.pasos)
+        print(f"{len(changes)} cambios en {a.carpeta / '02-casos.md'}" if changes else "Sin cambios: los casos ya coinciden con los .feature.")
+        for c in changes:
+            print(f"  {c}")
+        return 0
     if a.cmd == "check":
         issues = cmd_check(a.carpeta)
+        if a.features and (a.carpeta / "02-casos.md").exists():
+            issues += features_issues(a.carpeta, a.features)
         if a.json:
             print(json.dumps([asdict(i) for i in issues], ensure_ascii=False, indent=2))
         else:

@@ -1,5 +1,6 @@
 """Tests de qa_manual.py. Ejecutar desde la raíz del kit:  python -m unittest discover -s manual/tests"""
 
+import datetime as dt
 import sys
 import tempfile
 import unittest
@@ -123,6 +124,105 @@ class ReportTests(Base):
         text = (self.story / "05-reporte.md").read_text(encoding="utf-8")
         self.assertEqual(text.count(qa_manual.MARK_START), 1)
         self.assertIn("## Veredicto final", text)
+
+
+class StrictCheckTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.verdict("NO APTO — veredicto de prueba (más estricto que cualquier sugerido).")
+
+    def verdict(self, text):
+        path = self.story / "05-reporte.md"
+        head = path.read_text(encoding="utf-8").split("## Veredicto final")[0]
+        path.write_text(head + "## Veredicto final\n\n" + text + "\n", encoding="utf-8")
+
+    def test_dates(self):
+        future = (dt.date.today() + dt.timedelta(days=3)).isoformat()
+        self.runs("| ayer | US1-S01 | Pasa | qa | - | | |", f"| {future} | US1-S02 | Pasa | qa | - | | |",
+                  "| 2026-02-30 | US1-S02 | Pasa | qa | - | | |", "| 2026-01-01 10:30 | US1-S01 | Pasa | qa | - | | |")
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), ["M014", "M014", "M015"])
+
+    def test_evidence_must_exist(self):
+        (self.story / "evidencia" / "ok.png").write_bytes(b"x")
+        self.runs("| 2026-01-01 | US1-S01 | Pasa | qa | ok.png, falta.png | | |",
+                  "| 2026-01-01 | US1-S02 | Pasa | qa | https://ci.example/run/1 | | |")
+        issues = qa_manual.cmd_check(self.story)
+        self.assertEqual(codes(issues), ["M016"])
+        self.assertIn("falta.png", issues[0].message)
+
+    def test_closed_bug_needs_passing_retest(self):
+        self.runs("| 2026-01-01 | US1-S01 | Falla | qa | - | BUG-1 | |", "| 2026-01-01 | US1-S02 | Pasa | qa | - | | |")
+        self.bugs("| BUG-1 | US1-S01 | x | Media | Verificado | - |")
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), ["M023"])
+        self.runs("| 2026-01-01 | US1-S01 | Falla | qa | - | BUG-1 | |", "| 2026-01-02 | US1-S01 | Pasa | qa | - | | re-test |",
+                  "| 2026-01-01 | US1-S02 | Pasa | qa | - | | |")
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), [])
+
+    def test_secrets_are_detected_without_echoing_them(self):
+        (self.story / "01-analisis.md").write_text(
+            "- Usuario: qa / Clave: Sup3rS3creta!\n- Header: Bearer abcdefghijklmnop1234\n"
+            "- password: QA_PASSWORD\n- token: <se pide>\n- Authorization: Bearer ***\n", encoding="utf-8")
+        (self.story / "evidencia" / "red.har").write_text('{"token": "eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.abcdefgh"}', encoding="utf-8")
+        issues = qa_manual.cmd_check(self.story)
+        self.assertEqual(codes(issues), ["M030", "M030", "M030"])
+        self.assertTrue(all("Sup3rS3creta" not in i.message for i in issues))
+        self.assertIn("evidencia/red.har", " ".join(i.where for i in issues))
+
+    def test_final_verdict(self):
+        self.runs("| 2026-01-01 | US1-S01 | Pasa | qa | - | | |", "| 2026-01-01 | US1-S02 | Falla | qa | - | BUG-1 | |")
+        self.bugs("| BUG-1 | US1-S02 | x | Baja | Abierto | - |")   # sugerido: APTO CON RIESGOS
+        self.verdict("<APTO / APTO CON RIESGOS / NO APTO> — <justificación>")
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), ["M040"])  # todo ejecutado, sin veredicto
+        self.verdict("APTO — no es grave.")
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), ["M041"])
+        self.verdict("APTO — no es grave.\n\n<!-- agregá \"Aceptado por: <nombre o rol>\" -->\nAceptado por: <nombre>")
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), ["M041"])  # comentario y valor de plantilla no cuentan
+        self.verdict("APTO — no es grave.\n\nAceptado por: Producto (Ana)")
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), [])
+        self.verdict("NO APTO — preferimos esperar el fix.")  # más estricto: siempre se puede
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), [])
+
+
+class SddSyncTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.story = qa_manual.cmd_new("US1", "Demo", Path(self._tmp.name), SDD_EXAMPLE, False)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def edit_cases(self, old, new):
+        path = self.story / "02-casos.md"
+        path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+
+    def test_in_sync_after_new(self):
+        self.assertEqual(qa_manual.features_issues(self.story, SDD_EXAMPLE), [])
+
+    def test_drift_is_reported(self):
+        self.edit_cases("| e2e | Media |", "| api | Media |")                       # capa de US1-S03
+        self.edit_cases("| Elegir una opción del dropdown la deja seleccionada |", "| Dropdown |")
+        lines = (self.story / "02-casos.md").read_text(encoding="utf-8").splitlines()
+        (self.story / "02-casos.md").write_text("\n".join(l for l in lines if "US1-S05" not in l) + "\n"
+                                                 + "| US1-S09 | viejo | api | Baja | - | - | ok |\n", encoding="utf-8")
+        self.assertEqual(codes(qa_manual.features_issues(self.story, SDD_EXAMPLE)), ["M050", "M051", "M052", "M054"])
+
+    def test_sync_fixes_owned_fields_and_keeps_manual_steps(self):
+        self.edit_cases("| e2e | Media |", "| api | Media |")
+        self.edit_cases("Dado que estoy en la página", "Dado que abrí con Chrome la página")
+        changes = qa_manual.cmd_sync(self.story, SDD_EXAMPLE, steps=False)
+        self.assertEqual(changes, ["~ US1-S03: capa"])
+        text = (self.story / "02-casos.md").read_text(encoding="utf-8")
+        self.assertIn("abrí con Chrome", text)                     # los pasos de QA manual se conservan
+        self.assertEqual(qa_manual.features_issues(self.story, SDD_EXAMPLE), [])
+        self.assertEqual(qa_manual.cmd_sync(self.story, SDD_EXAMPLE, steps=False), [])  # idempotente
+        qa_manual.cmd_sync(self.story, SDD_EXAMPLE, steps=True)
+        self.assertNotIn("abrí con Chrome", (self.story / "02-casos.md").read_text(encoding="utf-8"))
+
+    def test_story_inferred_from_case_ids(self):
+        renamed = self.story.with_name("sin-prefijo")
+        self.story.rename(renamed)
+        self.story = renamed
+        self.assertEqual(qa_manual.features_issues(self.story, SDD_EXAMPLE), [])
 
 
 if __name__ == "__main__":

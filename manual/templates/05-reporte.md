@@ -17,3 +17,5 @@ _Ejecutá `qa_manual.py report <carpeta>` para completar esta sección._
 ## Veredicto final
 
 <APTO / APTO CON RIESGOS / NO APTO> — <justificación. El script sugiere un veredicto; la decisión es de QA.>
+
+<!-- Si el veredicto es más permisivo que el sugerido, agregá una línea "Aceptado por: <nombre o rol>" con quién acepta el riesgo (check lo exige). -->
