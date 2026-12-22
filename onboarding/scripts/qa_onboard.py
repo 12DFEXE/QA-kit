@@ -69,7 +69,23 @@ KNOWN = {
 }
 
 TEST_FILE = re.compile(
-    r"(\.(spec|test|e2e|cy)\.[cm]?[jt]sx?$)|(Tests?\.(cs|java|kt)$)|(^test_.*\.py$)|(_test\.(py|go)$)|(\.feature$)|(\.robot$)"
+    r"(\.(spec|test|e2e|cy)\.[cm]?[jt]sx?$)|((Tests?|Specs?|IT)\.(cs|java|kt|groovy|scala)$)|(^test_.*\.py$)|(_test\.(py|go)$)"
+    r"|(_spec\.rb$)|(\.feature$)|(\.robot$)"
+)
+TEST_DIR_FILE = re.compile(r"\.[cm]?[jt]sx?$")  # cualquier .js/.ts dentro de __tests__/ (convención de Jest)
+LAYERS = ("unit", "api", "e2e")
+# capa por la ruta: carpetas o nombres que la dicen
+LAYER_PATH = (
+    ("e2e", re.compile(r"(^|[_.-])(e2e|end-to-end|ui|cypress|selenium|acceptance|browser)([_.-]|$)", re.I)),
+    ("api", re.compile(r"(^|[_.-])(api|apis|integration|integrations|contract|contracts|it|component)([_.-]|$)", re.I)),
+    ("unit", re.compile(r"(^|[_.-])(unit|units)([_.-]|$)", re.I)),
+)
+TEST_PATH = re.compile(r"(^|/)(tests?|specs?|__tests__|e2e|testing)(/|$)", re.I)
+# capa por lo que usa el test, si la ruta no la dice
+LAYER_CONTENT = (
+    ("e2e", re.compile(r"cypress|selenium|webdriver|puppeteer|page\.goto|\.goto\(|IWebDriver|ChromeDriver|browser\.new_page|\bpage\.(click|locator|fill)", re.I)),
+    ("api", re.compile(r"supertest|rest-?assured|RestAssured|httpx|\brequests\.(get|post|put|delete)|axios|HttpClient|WebApplicationFactory|MockMvc"
+                       r"|TestRestTemplate|WebTestClient|APIRequestContext|request\.(get|post|put|delete)\(|\bfetch\(|net/http/httptest", re.I)),
 )
 CI_FILES = {
     ".gitlab-ci.yml": "GitLab CI", "azure-pipelines.yml": "Azure Pipelines", "Jenkinsfile": "Jenkins",
@@ -78,15 +94,43 @@ CI_FILES = {
 API_SPEC = re.compile(r"(openapi|swagger).*\.(json|ya?ml)$|\.proto$|\.graphqls?$|\.postman_collection\.json$|asyncapi.*\.(json|ya?ml)$", re.I)
 ENV_TEMPLATE = re.compile(r"^\.env\.(example|sample|template|dist)$|^example\.env$", re.I)
 SECRET_RISK = re.compile(
-    r"^\.env(\.(local|dev|development|prod|production|staging|qa|test))?$|\.(pem|key|pfx|p12|jks|keystore)$|^id_(rsa|ed25519)$|^credentials.*\.json$|^secrets?\.(json|ya?ml)$",
+    r"^\.env(\..+)?$|\.(pem|key|pfx|p12|jks|keystore)$|^id_(rsa|ed25519|ecdsa|dsa)$|^credentials.*\.json$|^secrets?\.(json|ya?ml)$",
     re.I,
 )
+# secretos escritos en el contenido: se informa archivo, línea y tipo, NUNCA el valor
+SECRET_KEYS = r"(?:clave|contraseña|contrasena|password|passwd|pwd|secret|secreto|token|api[_-]?key|access[_-]?key|client[_-]?secret|private[_-]?key)"
+NOT_A_VALUE = r"(?!<|\*{3}|\$|%|\{\{|#\{)"
+SECRET_CONTENT = (
+    ("contraseña en una connection string", "any", re.compile(
+        r"(?i)^(?=.*\b(?:server|data source|host|user id|uid|initial catalog|database)\s*=)"
+        r".*?\b(?:password|pwd)\s*=\s*(?!\$|\{|%|<)([^;\"'\s]{4,})")),
+    # en código, solo literales entre comillas (password = os.environ[...] no es un secreto)
+    ("clave o token en el código", "code", re.compile(rf"(?i)\b{SECRET_KEYS}\b[\"']?\s*[:=]\s*[\"']{NOT_A_VALUE}([^\"'\s]{{6,}})[\"']")),
+    # en configuración, también sin comillas
+    ("clave o token en configuración", "config", re.compile(rf"(?i)\b{SECRET_KEYS}\b[\"']?\s*[:=]\s*[\"']?{NOT_A_VALUE}([^\s\"'|<>,;]{{6,}})")),
+    ("encabezado Bearer", "any", re.compile(r"\bBearer\s+([A-Za-z0-9._~+/=-]{20,})")),
+    ("clave privada", "any", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----()")),
+    ("JWT", "any", re.compile(r"\b(eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,})")),
+    ("token de GitHub", "any", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})")),
+    ("clave de AWS", "any", re.compile(r"\b(AKIA[0-9A-Z]{16})\b")),
+    ("token de Slack", "any", re.compile(r"\b(xox[baprs]-[A-Za-z0-9-]{10,})")),
+    ("clave de Stripe", "any", re.compile(r"\b([sr]k_live_[A-Za-z0-9]{16,})")),
+    ("clave de Google", "any", re.compile(r"\b(AIza[0-9A-Za-z_-]{35})")),
+)
+PLACEHOLDER = re.compile(r"^(changeme|change_me|password|secret|example|sample|dummy|placeholder|your[_-]?.*|x{3,}.*|\*+|none|null|true|false|undefined)$", re.I)
+ENV_REF = re.compile(r"^[A-Z][A-Z0-9_]{2,}$")  # QA_PASSWORD: nombre de variable, no un valor
+CODE_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".cs", ".java", ".kt", ".py", ".go", ".rb", ".php", ".rs", ".swift",
+            ".scala", ".groovy", ".vb", ".fs", ".dart", ".vue", ".svelte", ".sh", ".ps1", ".bat", ".cmd", ".asp", ".cshtml", ".sql"}
+CONFIG_EXT = {".json", ".yml", ".yaml", ".xml", ".config", ".properties", ".ini", ".toml", ".conf", ".cfg", ".tf", ".tfvars",
+              ".env", ".txt", ".md", ".http", ".rest"}
+SKIP_SECRET_FILES = re.compile(r"(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|composer\.lock|Gemfile\.lock|poetry\.lock|uv\.lock|go\.sum)$|\.min\.(js|css)$", re.I)
 ID_IN_TEXT = re.compile(r"(?<![A-Za-z0-9])US(\d+)[-_]S(\d{2,})(?![0-9])")
 
 
 # --------------------------------------------------------------------------- utilidades
 
-def walk(root: Path):
+def walk(root: Path, state: dict | None = None):
+    """Archivos del repo, sin las carpetas de SKIP_DIRS. Si pasa de MAX_FILES corta y lo marca en state['recortado']."""
     count = 0
     stack = [root]
     while stack:
@@ -104,6 +148,8 @@ def walk(root: Path):
             else:
                 count += 1
                 if count > MAX_FILES:
+                    if state is not None:
+                        state["recortado"] = True
                     return
                 yield e
 
@@ -128,24 +174,39 @@ def sanitize_remote(url: str) -> str:
     return re.sub(r"(https?://)[^/@\s]+@", r"\1", url)
 
 
+REPO_MARKERS = (".git", "package.json", "pom.xml", "build.gradle", "build.gradle.kts", "pyproject.toml",
+                "requirements.txt", "go.mod", "composer.json", "Gemfile", "Cargo.toml")
+
+
+def is_repo_root(path: Path) -> bool:
+    """Marcadores en la raíz misma: .git, un manifiesto o una solución/proyecto .NET."""
+    return any((path / m).exists() for m in REPO_MARKERS) or any(path.glob("*.sln")) or any(path.glob("*.slnx")) \
+        or any(path.glob("*.csproj"))
+
+
 def is_repo(path: Path) -> bool:
-    markers = (".git", "package.json", "pom.xml", "build.gradle", "build.gradle.kts", "pyproject.toml",
-               "requirements.txt", "go.mod", "composer.json", "Gemfile")
-    if any((path / m).exists() for m in markers):
-        return True
-    # .NET suele tener la solución o los proyectos un nivel abajo
-    return any(path.glob("*.sln")) or any(path.glob("*.csproj")) or any(path.glob("*/*.csproj"))
+    # .NET suele tener los proyectos un nivel abajo, sin nada en la raíz
+    return is_repo_root(path) or any(path.glob("*/*.csproj")) or any(path.glob("*/*/*.csproj"))
 
 
-def find_repos(paths: list[Path]) -> list[Path]:
+def find_repos(paths: list[Path], warnings: list[str] | None = None) -> list[Path]:
+    """Repos de cada ruta. Una carpeta que contiene repos no se toma como un repo más grande."""
     repos: list[Path] = []
     for p in paths:
         p = p.resolve()
-        if is_repo(p):
+        if is_repo_root(p):
             repos.append(p)
-        else:
-            repos.extend(sorted(c for c in p.iterdir() if c.is_dir() and c.name not in SKIP_DIRS and is_repo(c)))
-    return repos
+            continue
+        children = sorted(c for c in p.iterdir() if c.is_dir() and c.name not in SKIP_DIRS and is_repo(c))
+        if any(is_repo_root(c) for c in children):
+            repos.extend(children)
+        elif is_repo(p):
+            repos.append(p)
+        elif children:
+            repos.extend(children)
+        elif warnings is not None:
+            warnings.append(f"{p}: no se encontró ningún repo (ni .git ni manifiestos); no se analizó.")
+    return list(dict.fromkeys(repos))
 
 
 # --------------------------------------------------------------------------- detección
@@ -187,6 +248,50 @@ def classify(deps: set[str]) -> tuple[list[str], list[str]]:
     return sorted(app), sorted(test)
 
 
+def test_layer(rel: str, text: str) -> str:
+    """unit, api o e2e: primero por la ruta (tests/api/...), después por lo que usa el test. Sin señales, unit."""
+    parts = rel.split("/")
+    if re.search(r"IT\.(java|kt)$", parts[-1]):
+        return "api"
+    parts[-1] = re.sub(r"\.[^.]+$", "", parts[-1])
+    for part in reversed(parts):  # la carpeta más cercana al archivo es la que manda
+        for layer, rx in LAYER_PATH:
+            if rx.search(part):
+                return layer
+    for layer, rx in LAYER_CONTENT:
+        if rx.search(text):
+            return layer
+    return "unit"
+
+
+def secret_hits(rel: str, text: str) -> list[str]:
+    """'archivo:línea (tipo)' por cada posible secreto. El valor nunca sale de esta función."""
+    if SKIP_SECRET_FILES.search(rel):
+        return []
+    suffix = Path(rel).suffix.lower()
+    name = Path(rel).name.lower()
+    kind_of_file = "code" if suffix in CODE_EXT else "config" if (suffix in CONFIG_EXT or name.startswith(".env")) else None
+    if kind_of_file is None:
+        return []
+    hits = []
+    for n, line in enumerate(text.splitlines(), start=1):
+        if len(line) > 2000:  # líneas minificadas o datos embebidos
+            continue
+        for label, scope, rx in SECRET_CONTENT:
+            if scope not in ("any", kind_of_file):
+                continue
+            m = rx.search(line)
+            if not m:
+                continue
+            value = m.group(1) if m.groups() else ""
+            if value and (ENV_REF.match(value) or PLACEHOLDER.match(value)):
+                continue
+            is_test = bool(TEST_FILE.search(Path(rel).name) or TEST_PATH.search(rel))
+            hits.append(f"{rel}:{n} ({label}{', en un test' if is_test else ''})")
+            break
+    return hits
+
+
 def scan_repo(repo: Path, churn_days: int) -> dict:
     langs: Counter = Counter()
     deps: set[str] = set()
@@ -194,8 +299,11 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
     test_files = 0
     feature_files = 0
     kit_ids: set[str] = set()
+    layers: Counter = Counter()
+    secret_content: list[str] = []
+    state: dict = {}
 
-    for f in walk(repo):
+    for f in walk(repo, state):
         rel = f.relative_to(repo).as_posix()
         name = f.name
         if f.suffix in LANG_EXT:
@@ -205,13 +313,17 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
                 or f.suffix in (".csproj", ".fsproj", ".vbproj"):
             manifests.append(rel)
             deps |= deps_from_manifest(f)
-        if TEST_FILE.search(name):
+        in_tests_dir = "/__tests__/" in f"/{rel}" and TEST_DIR_FILE.search(name)
+        if TEST_FILE.search(name) or in_tests_dir:
+            text = read(f)
             test_files += 1
             top = rel.split("/")[0] if "/" in rel else "."
             test_dirs[top] += 1
             if name.endswith(".feature"):
                 feature_files += 1
-            kit_ids.update(f"US{int(a)}-S{b}" for a, b in ID_IN_TEXT.findall(read(f)))
+            else:
+                layers[test_layer(rel, text)] += 1
+            kit_ids.update(f"US{int(a)}-S{b}" for a, b in ID_IN_TEXT.findall(text))
         if name in CI_FILES:
             ci.append(f"{CI_FILES[name]} ({rel})")
         elif rel.startswith(".github/workflows/") and f.suffix in (".yml", ".yaml"):
@@ -228,6 +340,8 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
             env_vars[rel] = sorted(set(re.findall(r"(?m)^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=", read(f))))
         if SECRET_RISK.search(name) and not ENV_TEMPLATE.match(name):
             secret_risk.append(rel)
+        elif not ENV_TEMPLATE.match(name) and f.stat().st_size <= 400_000:
+            secret_content.extend(secret_hits(rel, read(f)))
 
     app, test = classify(deps)
     info = {
@@ -239,6 +353,7 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
         "frameworks_test": test,
         "archivos_de_test": test_files,
         "carpetas_con_tests": dict(test_dirs.most_common(8)),
+        "tests_por_capa": {l: layers[l] for l in LAYERS},
         "features_gherkin": feature_files,
         "ids_del_kit": len(kit_ids),
         "ci": sorted(set(ci)),
@@ -246,6 +361,8 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
         "specs_api": sorted(api_specs)[:20],
         "variables_de_entorno": env_vars,
         "posibles_secretos_versionados": sorted(secret_risk),
+        "posibles_secretos_en_contenido": secret_content[:50],
+        "recortado": bool(state.get("recortado")),
         "readme": any((repo / n).exists() for n in ("README.md", "readme.md", "README", "README.rst")),
         "git": {},
     }
@@ -257,6 +374,11 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
         if secret_risk:
             tracked = set(git(repo, "ls-files", "--", *secret_risk).splitlines())
             tracked_secrets = sorted(tracked)
+        if git(repo, "rev-parse", "--is-inside-work-tree") == "true":
+            # en un repo git, solo cuenta lo versionado (un .env local sin commitear no es una fuga)
+            files = set(git(repo, "ls-files").splitlines())
+            info["posibles_secretos_en_contenido"] = [h for h in info["posibles_secretos_en_contenido"]
+                                                      if h.rsplit(":", 1)[0] in files]
         info["git"] = {
             "rama": git(repo, "rev-parse", "--abbrev-ref", "HEAD"),
             "remoto": sanitize_remote(git(repo, "remote", "get-url", "origin")),
@@ -271,23 +393,32 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
 
 # --------------------------------------------------------------------------- salida
 
+STACK_BY_LANG = (
+    ("typescript-playwright", {"TypeScript", "JavaScript", "Vue", "Svelte"}),
+    ("csharp-xunit-playwright", {"C#", "F#", "VB.NET", "Razor"}),
+    ("java-restassured-selenium", {"Java", "Kotlin", "Scala"}),
+    ("python-pytest", {"Python"}),
+)
+
+
 def suggest_stack(r: dict) -> str:
-    langs = set(r["lenguajes"])
-    test = set(r["frameworks_test"])
-    if "Playwright" in test and langs & {"TypeScript", "JavaScript"}:
+    """El stack del lenguaje dominante (por cantidad de archivos); un archivo suelto de otro lenguaje no decide."""
+    langs = r["lenguajes"]
+    score = {stack: sum(langs.get(l, 0) for l in group) for stack, group in STACK_BY_LANG}
+    best = max(score.values(), default=0)
+    if best == 0:
+        return "a definir"
+    winners = [s for s, v in score.items() if v == best]
+    if len(winners) > 1 and "Playwright" in r["frameworks_test"] and "typescript-playwright" in winners:
         return "typescript-playwright"
-    if "C#" in langs:
-        return "csharp-xunit-playwright"
-    if langs & {"Java", "Kotlin"}:
-        return "java-restassured-selenium"
-    if "Python" in langs:
-        return "python-pytest"
-    if langs & {"TypeScript", "JavaScript"}:
-        return "typescript-playwright"
-    return "a definir"
+    return winners[0]
 
 
-def to_markdown(repos: list[dict], churn_days: int) -> str:
+def _cell(text: str) -> str:
+    return str(text).replace("|", "\\|").replace("\n", " ")
+
+
+def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None = None) -> str:
     today = dt.date.today().isoformat()
     lines = [
         "# Mapa de QA",
@@ -296,14 +427,15 @@ def to_markdown(repos: list[dict], churn_days: int) -> str:
         "",
         "## 1. Repositorios",
         "",
-        "| Repo | Lenguajes | App | Tests (frameworks) | Archivos de test | CI | Specs API | Contenedores | Stack sugerido del kit |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Repo | Lenguajes | App | Tests (frameworks) | Archivos de test | Unit / API / E2E | CI | Specs API | Contenedores | Stack sugerido del kit |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in repos:
         langs = ", ".join(list(r["lenguajes"])[:3]) or "—"
         lines.append(
-            f"| {r['nombre']} | {langs} | {', '.join(r['frameworks_app']) or '—'} | {', '.join(r['frameworks_test']) or '—'} | "
-            f"{r['archivos_de_test']} | {'sí' if r['ci'] else '**no**'} | {len(r['specs_api']) or '—'} | "
+            f"| {_cell(r['nombre'])} | {langs} | {', '.join(r['frameworks_app']) or '—'} | {', '.join(r['frameworks_test']) or '—'} | "
+            f"{r['archivos_de_test']} | {r['tests_por_capa']['unit']} / {r['tests_por_capa']['api']} / {r['tests_por_capa']['e2e']} | "
+            f"{'sí' if r['ci'] else '**no**'} | {len(r['specs_api']) or '—'} | "
             f"{'sí' if r['contenedores_infra'] else '—'} | `{suggest_stack(r)}` |"
         )
 
@@ -318,6 +450,18 @@ def to_markdown(repos: list[dict], churn_days: int) -> str:
         secrets = r["git"].get("secretos_en_git") if r["git"] else r["posibles_secretos_versionados"]
         if secrets:
             alerts.append(f"- **{r['nombre']}**: posibles secretos versionados (no se leyeron): {', '.join(secrets)}. Avisar al equipo.")
+        all_hits = r["posibles_secretos_en_contenido"]
+        for hits, what in (([h for h in all_hits if not h.endswith(", en un test)")],
+                            "posibles secretos escritos en archivos versionados (no se copió el valor)"),
+                           ([h for h in all_hits if h.endswith(", en un test)")],
+                            "valores con forma de secreto en tests, probablemente datos de prueba (confirmar)")):
+            if hits:
+                more = f" y {len(hits) - 10} más" if len(hits) > 10 else ""
+                alerts.append(f"- **{r['nombre']}**: {what}: {', '.join(f'`{h}`' for h in hits[:10])}{more}."
+                              + (" Revisarlos con el equipo y rotarlos si son reales." if "versionados" in what else ""))
+        if r["recortado"]:
+            alerts.append(f"- **{r['nombre']}**: el repo tiene más de {MAX_FILES:,} archivos y el recorrido se cortó; el inventario está incompleto.".replace(",", "."))
+    alerts += [f"- {w}" for w in (warnings or [])]
     lines += ["", "## 2. Alertas", "", *(alerts or ["Sin alertas."])]
 
     lines += ["", "## 3. Detalle por repositorio"]
@@ -329,7 +473,9 @@ def to_markdown(repos: list[dict], churn_days: int) -> str:
                          f"{g['commits_periodo']} commits y {g['autores_periodo']} autores en {churn_days} días. Remoto: {g['remoto'] or '—'}")
         lines.append(f"- **Lenguajes (archivos):** {', '.join(f'{k} {v}' for k, v in r['lenguajes'].items()) or '—'}")
         lines.append(f"- **Manifiestos:** {', '.join(r['manifiestos'][:10]) or '—'}")
+        c = r["tests_por_capa"]
         lines.append(f"- **Tests:** {r['archivos_de_test']} archivos en {', '.join(f'{k} ({v})' for k, v in r['carpetas_con_tests'].items()) or '—'}; "
+                     f"por capa: unit {c['unit']} · api {c['api']} · e2e {c['e2e']}; "
                      f"{r['features_gherkin']} .feature; {r['ids_del_kit']} escenarios con ID del kit.")
         lines.append(f"- **CI:** {', '.join(r['ci']) or '—'}")
         lines.append(f"- **Contenedores / infra:** {', '.join(r['contenedores_infra'][:8]) or '—'}")
@@ -379,20 +525,24 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         sys.stderr.write(f"No existe o no es carpeta: {', '.join(missing)}\n")
         return 2
-    repos = find_repos(a.rutas)
+    warnings: list[str] = []
+    repos = find_repos(a.rutas, warnings)
+    for w in warnings:
+        sys.stderr.write(f"Aviso: {w}\n")
     if not repos:
         sys.stderr.write("No se encontraron repositorios en las rutas indicadas.\n")
         return 1
     data = [scan_repo(r, a.dias) for r in repos]
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "inventory.json").write_text(json.dumps(
-        {"generado": dt.datetime.now().isoformat(timespec="seconds"), "dias": a.dias, "repos": data},
+        {"generado": dt.datetime.now().isoformat(timespec="seconds"), "dias": a.dias, "avisos": warnings, "repos": data},
         ensure_ascii=False, indent=2), encoding="utf-8")
-    (a.out / "mapa-qa.md").write_text(to_markdown(data, a.dias), encoding="utf-8")
+    (a.out / "mapa-qa.md").write_text(to_markdown(data, a.dias, warnings), encoding="utf-8")
     print(f"{len(data)} repos analizados → {a.out / 'mapa-qa.md'} y {a.out / 'inventory.json'}")
     for r in data:
-        print(f"  - {r['nombre']}: {', '.join(list(r['lenguajes'])[:2]) or '—'} · tests {r['archivos_de_test']} · "
-              f"{', '.join(r['frameworks_test']) or 'sin framework de test'}")
+        c = r["tests_por_capa"]
+        print(f"  - {r['nombre']}: {', '.join(list(r['lenguajes'])[:2]) or '—'} · tests {r['archivos_de_test']} "
+              f"(unit {c['unit']} · api {c['api']} · e2e {c['e2e']}) · {', '.join(r['frameworks_test']) or 'sin framework de test'}")
     return 0
 
 

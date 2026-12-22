@@ -21,6 +21,8 @@ python <kit>/onboarding/scripts/qa_onboard.py <rutas> --out <salida>
 
 Genera `inventory.json` (datos crudos) y `mapa-qa.md`, con las secciones 1 a 3 completas y las secciones 4 a 8 marcadas **(IA)** para completar.
 
+Si el script avisa que una ruta no tiene repos, confirmá con el usuario si la ruta es correcta antes de seguir.
+
 ## 2. Lectura dirigida
 
 Leé `inventory.json` y, por cada repo, solo lo necesario:
@@ -30,7 +32,7 @@ Leé `inventory.json` y, por cada repo, solo lo necesario:
 - `docker-compose` y charts: servicios, bases de datos, colas y puertos.
 - Variables de entorno declaradas (solo los nombres): las `*_URL`, `*_HOST` y `*_ENDPOINT` muestran las integraciones entre servicios y con terceros.
 - Specs de API: recursos principales y autenticación.
-- Unos pocos tests existentes por repo: estilo, capa (unit, API o E2E) y cómo se ejecutan.
+- Unos pocos tests existentes por repo: estilo y cómo se ejecutan. Confirmá la capa que el inventario asignó (`tests_por_capa`, heurística por carpeta y contenido) y corregila en el mapa si no coincide.
 - Los archivos más cambiados: qué módulo son.
 
 ## 3. Completar las secciones (IA) de `mapa-qa.md`
@@ -45,7 +47,7 @@ Reemplazá cada marcador `<...>` de las secciones 4 a 8:
 
 ## Reglas
 
-- Nunca abras ni copies el contenido de archivos `.env`, claves o credenciales. Si el inventario marca posibles secretos versionados, informalo como alerta sin leerlos.
+- Nunca abras ni copies el contenido de archivos `.env`, claves o credenciales. Si el inventario marca posibles secretos (por nombre en `posibles_secretos_versionados` o por contenido en `posibles_secretos_en_contenido`), informalos como alerta con archivo y línea, sin abrir esas líneas ni copiar el valor.
 - No inventes: si algo no surge de los archivos, va a Preguntas.
 - No modifiques los repos analizados. Solo escribís en la carpeta de salida.
 - Al terminar, respondé con un resumen de 5 a 8 líneas: cantidad de repos, stack dominante, alertas principales y las 3 primeras acciones recomendadas.

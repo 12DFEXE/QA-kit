@@ -11,12 +11,17 @@ python scripts/qa_onboard.py ../api ../web --out qa-map    # repos sueltos; --di
 
 Detecta, por repo:
 
-- Lenguajes y frameworks de app y de test (npm, .NET, Maven/Gradle, Python, Go).
-- Cantidad y ubicación de los tests, los `.feature` y los IDs del kit (`US<n>-S<nn>`).
+- Los repos: una carpeta que contiene varios repos no se toma como un repo grande. Si una ruta no tiene ningún repo, se avisa.
+- Lenguajes y frameworks de app y de test (npm, .NET, Maven/Gradle, Python, Go). El stack sugerido de `automation/` sale del lenguaje **dominante** (por cantidad de archivos).
+- Cantidad y ubicación de los tests (incluidas las carpetas `__tests__/` de Jest), los `.feature` y los IDs del kit (`US<n>-S<nn>`).
+- **Tests por capa (unit / API / E2E):** primero por la carpeta más cercana al archivo (`tests/api/`, `e2e/`, `integration/`, `*IT.java`) y, si la ruta no lo dice, por lo que usa el test (Playwright/Selenium/Cypress → E2E; REST Assured, supertest, `HttpClient`, `requests` → API). Sin señales cuenta como unit. Es una heurística: un test que menciona `page.goto` como texto se cuenta como E2E.
 - CI, contenedores e infraestructura, y specs de API (OpenAPI, proto, GraphQL, Postman).
 - Variables de entorno declaradas en `.env.example`: **solo los nombres**.
 - Actividad de git y archivos más cambiados (hotspots).
-- **Posibles secretos versionados**: se informan, pero no se leen.
+- **Posibles secretos**, sin copiar nunca el valor:
+  - por nombre: `.env` y sus variantes (salvo las plantillas), claves y certificados;
+  - por contenido: claves y tokens escritos en el código (solo literales entre comillas) o en la configuración, contraseñas en connection strings, JWT, encabezados Bearer, claves privadas y tokens con formato conocido (GitHub, AWS, Slack, Stripe, Google). Se ignoran las referencias a variables (`${DB_PASSWORD}`, `os.environ[...]`), los valores de ejemplo y los lockfiles. En un repo git solo cuentan los archivos versionados. Lo que aparece en tests se informa aparte, como probables datos de prueba.
+- Si un repo pasa de 60.000 archivos, el recorrido se corta y el mapa lo avisa.
 
 Genera `inventory.json` y `mapa-qa.md` (con tabla de repos, alertas, detalle y stack sugerido de `automation/`).
 
