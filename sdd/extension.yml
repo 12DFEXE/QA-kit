@@ -9,7 +9,7 @@ extension:
   license: MIT
 
 requires:
-  speckit_version: ">=0.9.0"
+  speckit_version: ">=1.5.0"  # probada con specify 1.5.1
 
 provides:
   commands:

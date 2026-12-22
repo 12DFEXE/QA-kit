@@ -24,8 +24,9 @@ Tené en cuenta la entrada del usuario (si no está vacía): puede acotar el alc
      - `api` → contratos, códigos de estado, permisos, persistencia vista desde la API.
      - `e2e` → recorridos del usuario que dependen de la UI integrada. Usar con moderación.
    - Un mismo comportamiento **no** se repite en dos capas. Si parece necesario, son dos escenarios distintos con dos IDs y dos comportamientos distintos.
-   - **Requisitos:** los `FR-###` que cubre. Todo `FR-###` de `spec.md` debe quedar cubierto por al menos un escenario.
-5. **Escribir** `QA_DIR/strategy.md` usando la plantilla `.specify/extensions/qa/templates/strategy-template.md`. Conservá exactamente las columnas de la Matriz (`ID | Escenario | Capa | Requisitos | Prioridad`): la lee el validador. Si `strategy.md` ya existe, actualizalo sin cambiar IDs existentes; los escenarios nuevos toman el siguiente número libre.
+   - **Requisitos:** los `FR-###` que cubre, solo los que existen en `spec.md`. Todo `FR-###` de `spec.md` debe quedar cubierto por al menos un escenario.
+   - **Prioridad:** `Alta`, `Media` o `Baja` (otro valor es error `E014`).
+5. **Escribir** `QA_DIR/strategy.md` usando la plantilla `.specify/extensions/qa/templates/strategy-template.md`. Conservá exactamente las columnas de la Matriz (`ID | Escenario | Capa | Requisitos | Prioridad`): la lee el validador. Reemplazá **todos** los textos `<...>` de la plantilla; si algo no se sabe todavía, escribilo como pregunta abierta (un texto de la plantilla que quede es error `E016`). Si `strategy.md` ya existe, actualizalo sin cambiar IDs existentes; los escenarios nuevos toman el siguiente número libre.
 6. **Informar** en la respuesta: ruta del archivo, cantidad de escenarios por capa, riesgos altos y preguntas abiertas para el equipo. Próximo paso sugerido: `__SPECKIT_COMMAND_QA_BDD__`.
 
 ## Reglas

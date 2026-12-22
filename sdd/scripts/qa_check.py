@@ -7,7 +7,9 @@ Subcomandos:
   lint    Valida los .feature de una historia contra la regla del kit:
           cada escenario tiene exactamente un ID @US<n>-S<nn> (único) y exactamente
           una capa (@unit, @api o @e2e), coherente con la Matriz de escenarios de la
-          Test Strategy; y cada requisito FR-### de spec.md queda cubierto.
+          Test Strategy (capa, requisitos y prioridad); los IDs y requisitos existen en
+          spec.md, cada requisito FR-### queda cubierto por un .feature y la Test
+          Strategy no conserva textos de la plantilla sin completar.
   verify  Cruza los escenarios con el código de tests (dónde aparece cada ID) y con
           los resultados de ejecución (JUnit XML o TRX) y da el estado por escenario.
 
@@ -32,6 +34,11 @@ ID_TAG = re.compile(r"^@US(\d+)-S(\d{2,})$")
 ID_IN_TEXT = re.compile(r"(?<![A-Za-z0-9])US(\d+)[-_]S(\d{2,})(?![0-9])")
 REQ_IN_SPEC = re.compile(r"\b(FR-\d{3,})\b")
 REQ_TAG = re.compile(r"^@(FR-\d{3,})$")
+# Encabezados de historia en spec.md: "### User Story 1 - ..." (Spec Kit) o "### Historia 1 ..." / "Historia de usuario 1".
+STORY_HEADING = re.compile(r"^#+\s*(?:User Story|Historia(?: de usuario)?)\s+(\d+)\b", re.IGNORECASE | re.MULTILINE)
+PRIORITIES = ("alta", "media", "baja")
+PLACEHOLDER = re.compile(r"<[^<>\n]+>")
+STRATEGY_TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "strategy-template.md"
 
 FEATURE_KW = ("feature:", "característica:", "caracteristica:", "funcionalidad:", "necesidad del negocio:")
 RULE_KW = ("rule:", "regla:")
@@ -181,6 +188,19 @@ def spec_requirements(spec: Path | None) -> list[str]:
     return sorted(set(REQ_IN_SPEC.findall(spec.read_text(encoding="utf-8"))))
 
 
+def spec_stories(spec: Path | None) -> set[int]:
+    if not spec or not spec.exists():
+        return set()
+    return {int(n) for n in STORY_HEADING.findall(spec.read_text(encoding="utf-8"))}
+
+
+def template_placeholders() -> set[str]:
+    """Textos <...> de la plantilla de la Test Strategy: si siguen en strategy.md, falta completarla."""
+    if not STRATEGY_TEMPLATE.exists():
+        return set()
+    return set(PLACEHOLDER.findall(STRATEGY_TEMPLATE.read_text(encoding="utf-8")))
+
+
 # --------------------------------------------------------------------------- lint
 
 def lint(qa_dir: Path, spec: Path | None) -> tuple[list[Scenario], list[Issue]]:
@@ -211,32 +231,59 @@ def lint(qa_dir: Path, spec: Path | None) -> tuple[list[Scenario], list[Issue]]:
             else:
                 seen[sc.id] = sc
 
-    matrix = parse_matrix(qa_dir / "strategy.md")
+    strategy = qa_dir / "strategy.md"
+    matrix = parse_matrix(strategy)
     if not matrix:
         issues.append(Issue("error", "E010", "No se encontró la Matriz de escenarios en strategy.md (tabla con columnas ID y Capa)."))
     else:
         for sid, sc in seen.items():
+            where = f"{sc.file}:{sc.line}"
             row = matrix.get(sid)
             if row is None:
-                issues.append(Issue("error", "E011", f"{sid} no está en la Matriz de escenarios de la Test Strategy.", f"{sc.file}:{sc.line}"))
+                issues.append(Issue("error", "E011", f"{sid} no está en la Matriz de escenarios de la Test Strategy.", where))
                 continue
             capa = row.get("capa", "").strip().lower().lstrip("@")
             if sc.layer and capa != sc.layer:
-                issues.append(Issue("error", "E012", f"{sid}: la capa del .feature (@{sc.layer}) no coincide con la Test Strategy ({capa or 'vacía'}).", f"{sc.file}:{sc.line}"))
-        for sid in matrix:
+                issues.append(Issue("error", "E012", f"{sid}: la capa del .feature (@{sc.layer}) no coincide con la Test Strategy ({capa or 'vacía'}).", where))
+            matrix_reqs = sorted(set(REQ_IN_SPEC.findall(row.get("requisitos", ""))))
+            if matrix_reqs != sc.reqs:
+                issues.append(Issue("error", "E022", f"{sid}: los requisitos del .feature ({', '.join(sc.reqs) or 'ninguno'}) no coinciden con la Test Strategy ({', '.join(matrix_reqs) or 'ninguno'}).", where))
+        for sid, row in matrix.items():
             if sid not in seen:
                 issues.append(Issue("error", "E013", f"{sid} está en la Test Strategy pero no tiene escenario en ningún .feature."))
+            prioridad = row.get("prioridad")
+            if prioridad is None:
+                issues.append(Issue("error", "E014", "La Matriz de escenarios no tiene la columna Prioridad (Alta, Media o Baja)."))
+                break
+            if prioridad.strip().lower() not in PRIORITIES:
+                issues.append(Issue("error", "E014", f"{sid}: prioridad inválida '{prioridad.strip()}' (Alta, Media o Baja)."))
+
+    if strategy.exists():
+        left = sorted(set(PLACEHOLDER.findall(strategy.read_text(encoding="utf-8"))) & template_placeholders())
+        if left:
+            issues.append(Issue("error", "E016", f"La Test Strategy conserva textos de la plantilla sin completar: {', '.join(left)}.", strategy.name))
+
+    stories = spec_stories(spec)
+    if stories:
+        for sid, sc in seen.items():
+            n = int(sid[2:].split("-")[0])
+            if n not in stories:
+                issues.append(Issue("error", "E015", f"{sid}: spec.md no tiene la User Story {n}.", f"{sc.file}:{sc.line}"))
+    elif spec is not None and spec.exists():
+        issues.append(Issue("warning", "W021", f"No se encontraron historias ('### User Story <n>') en {spec}; no se validaron los IDs contra la spec."))
 
     reqs = spec_requirements(spec)
     if reqs:
+        known = set(reqs)
         covered: set[str] = set()
         for sc in seen.values():
             covered.update(sc.reqs)
-            row = matrix.get(sc.id or "", {})
-            covered.update(REQ_IN_SPEC.findall(row.get("requisitos", "")))
+            for r in sc.reqs:
+                if r not in known:
+                    issues.append(Issue("error", "E021", f"{sc.id}: el requisito {r} no existe en spec.md.", f"{sc.file}:{sc.line}"))
         for r in reqs:
             if r not in covered:
-                issues.append(Issue("error", "E020", f"Requisito {r} de spec.md sin escenario que lo cubra."))
+                issues.append(Issue("error", "E020", f"Requisito {r} de spec.md sin escenario que lo cubra en un .feature."))
     elif spec is not None:
         issues.append(Issue("warning", "W020", f"No se encontraron requisitos FR-### en {spec}; no se validó la cobertura."))
 

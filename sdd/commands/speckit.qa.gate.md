@@ -16,6 +16,7 @@ $ARGUMENTS
 2. **Chequeo determinístico.** Ejecutá:
    `python .specify/extensions/qa/scripts/qa_check.py lint --qa-dir "<QA_DIR>" --spec "<FEATURE_SPEC>"`
    (en Windows, si `python` no existe, usá `py`). Código de salida distinto de 0 = hay errores. **No** los corrijas en este paso: el gate informa, no arregla.
+   El lint ya cubre lo verificable sin criterio: IDs y capas (`E001`–`E013`), prioridades (`E014`), historias y requisitos que existen en la spec (`E015`, `E021`), Matriz y `.feature` coherentes (`E022`), cobertura de requisitos (`E020`) y plantilla completa (`E016`).
 3. **Chequeo de criterio** sobre `strategy.md` y los `.feature`. Marcá cada punto como ✅ o ❌ con una línea de motivo:
    - Cada riesgo Alto tiene al menos un escenario de prioridad Alta y una mitigación.
    - La capa de cada escenario es la más baja posible (no hay E2E que podría ser API o unit).

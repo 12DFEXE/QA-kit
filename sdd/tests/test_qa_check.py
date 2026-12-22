@@ -35,7 +35,7 @@ Característica: demo
     Dado algo
 """
 
-SPEC = "- **FR-001**: uno\n- **FR-002**: dos\n"
+SPEC = "### User Story 1 - Demo (Priority: P1)\n\n- **FR-001**: uno\n- **FR-002**: dos\n"
 
 
 def codes(issues):
@@ -54,6 +54,11 @@ class Base(unittest.TestCase):
 
     def tearDown(self):
         self._tmp.cleanup()
+
+    def strategy_row(self, sid, new_row):
+        path = self.qa / "strategy.md"
+        lines = [new_row if l.startswith(f"| {sid} ") else l for l in path.read_text(encoding="utf-8").splitlines()]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def feature(self, text, name="a.feature"):
         (self.qa / "features" / name).write_text(textwrap.dedent(text), encoding="utf-8")
@@ -113,6 +118,46 @@ class LintTests(Base):
         self.spec.write_text(SPEC + "- **FR-003**: tres\n", encoding="utf-8")
         self.feature(FEATURE_OK)
         self.assertIn("E020", codes(qa_check.lint(self.qa, self.spec)[1]))
+
+    def test_unknown_requirement_tag(self):
+        self.feature(FEATURE_OK.replace("@US1-S01 @api @FR-001", "@US1-S01 @api @FR-001 @FR-099"))
+        self.strategy_row("US1-S01", "| US1-S01 | uno | api | FR-001, FR-099 | Alta |")
+        self.assertEqual(codes(qa_check.lint(self.qa, self.spec)[1]), ["E021"])
+
+    def test_requirements_differ_from_strategy(self):
+        self.feature(FEATURE_OK.replace("@US1-S02 @e2e @FR-002", "@US1-S02 @e2e @FR-001"))
+        # FR-002 solo figura en la Matriz: no cuenta como cubierto
+        self.assertEqual(codes(qa_check.lint(self.qa, self.spec)[1]), ["E020", "E022"])
+
+    def test_invalid_priority(self):
+        self.feature(FEATURE_OK)
+        self.strategy_row("US1-S02", "| US1-S02 | dos | e2e | FR-002 | Urgente |")
+        self.assertEqual(codes(qa_check.lint(self.qa, self.spec)[1]), ["E014"])
+
+    def test_missing_priority_column(self):
+        self.feature(FEATURE_OK)
+        (self.qa / "strategy.md").write_text(
+            "| ID | Escenario | Capa | Requisitos |\n|---|---|---|---|\n"
+            "| US1-S01 | uno | api | FR-001 |\n| US1-S02 | dos | e2e | FR-002 |\n", encoding="utf-8")
+        self.assertEqual(codes(qa_check.lint(self.qa, self.spec)[1]), ["E014"])
+
+    def test_story_not_in_spec(self):
+        self.spec.write_text(SPEC.replace("User Story 1", "User Story 2"), encoding="utf-8")
+        self.feature(FEATURE_OK)
+        self.assertEqual(codes(qa_check.lint(self.qa, self.spec)[1]), ["E015", "E015"])
+
+    def test_spec_without_stories_warns(self):
+        self.spec.write_text("- **FR-001**: uno\n- **FR-002**: dos\n", encoding="utf-8")
+        self.feature(FEATURE_OK)
+        self.assertEqual(codes(qa_check.lint(self.qa, self.spec)[1]), ["W021"])
+
+    def test_template_placeholders_left(self):
+        self.feature(FEATURE_OK)
+        with open(self.qa / "strategy.md", "a", encoding="utf-8") as f:
+            f.write("\n- **Entornos:** <dónde se prueba; URLs por variables de entorno>\n- Header: Bearer <token>\n")
+        issues = qa_check.lint(self.qa, self.spec)[1]
+        self.assertEqual(codes(issues), ["E016"])
+        self.assertNotIn("<token>", issues[0].message)  # solo marca textos de la plantilla
 
     def test_outline_examples_tags_do_not_add_scenarios(self):
         self.feature("""\

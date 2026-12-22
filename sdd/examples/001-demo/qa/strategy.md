@@ -25,7 +25,7 @@
 | ID | Escenario | Capa | Requisitos | Prioridad |
 |---|---|---|---|---|
 | US1-S01 | Obtener un post existente devuelve el recurso completo | api | FR-001 | Alta |
-| US1-S02 | Crear un post devuelve 201 con los datos enviados | api | FR-002 | Alta |
+| US1-S02 | Crear un post devuelve 201 con los datos enviados | api | FR-002, FR-005 | Alta |
 | US1-S03 | Agregar y borrar un elemento | e2e | FR-003 | Media |
 | US1-S04 | Elegir una opción del dropdown la deja seleccionada | e2e | FR-004 | Baja |
 | US1-S05 | Crear un post sin token devuelve 401 | api | FR-005 | Alta |
