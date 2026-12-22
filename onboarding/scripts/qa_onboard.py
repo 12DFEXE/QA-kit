@@ -124,6 +124,16 @@ CODE_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".cs", ".java", ".kt",
 CONFIG_EXT = {".json", ".yml", ".yaml", ".xml", ".config", ".properties", ".ini", ".toml", ".conf", ".cfg", ".tf", ".tfvars",
               ".env", ".txt", ".md", ".http", ".rest"}
 SKIP_SECRET_FILES = re.compile(r"(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|composer\.lock|Gemfile\.lock|poetry\.lock|uv\.lock|go\.sum)$|\.min\.(js|css)$", re.I)
+# comandos que corren tests en un pipeline
+CI_TEST_CMD = re.compile(
+    r"\b(npm\s+(?:run\s+)?test[\w:-]*|yarn\s+(?:run\s+)?test[\w:-]*|pnpm\s+(?:run\s+)?test[\w:-]*|(?:npx\s+|bunx\s+)?playwright\s+test"
+    r"|(?:npx\s+)?(?:jest|vitest|cypress\s+run|mocha)\b|dotnet\s+test|mvnw?\s+[^\n]*?\b(?:test|verify|integration-test)\b"
+    r"|(?:\./)?gradlew?\s+[^\n]*?\b(?:test|check|integrationTest)\b|(?:uv\s+run\s+|poetry\s+run\s+|python3?\s+-m\s+)?pytest|python3?\s+-m\s+unittest"
+    r"|tox\b|nox\b|go\s+test|rspec|phpunit|newman\s+run|k6\s+run|robot\s)", re.I)
+BACKEND_APPS = {"Express", "NestJS", "Fastify", "Koa", "ASP.NET Core", "Spring Boot", "Quarkus", "Micronaut", "Django", "Flask", "FastAPI", "GraphQL"}
+FRONTEND_APPS = {"React", "Next.js", "Vue", "Nuxt", "Angular", "Svelte"}
+MANIFEST_NAMES = ("package.json", "pom.xml", "build.gradle", "build.gradle.kts", "pyproject.toml", "go.mod", "Pipfile", "setup.cfg", "Cargo.toml")
+MAX_PROJECTS = 30
 ID_IN_TEXT = re.compile(r"(?<![A-Za-z0-9])US(\d+)[-_]S(\d{2,})(?![0-9])")
 
 
@@ -234,6 +244,8 @@ def deps_from_manifest(f: Path) -> set[str]:
         found.update(re.findall(r"['\"][\w.\-]+:([\w.\-]+)(?::[^'\"]*)?['\"]", text))
     elif name in ("pyproject.toml", "setup.cfg", "Pipfile") or name.startswith("requirements"):
         found.update(m.lower() for m in re.findall(r"(?m)^[\s\"']*([A-Za-z][\w.\-]*)\s*(?:[=<>~!\[;\"']|$)", text))
+        if name in ("pyproject.toml", "Pipfile"):  # listas en una línea: dependencies = ["fastapi>=0.1", "uvicorn[standard]"]
+            found.update(m.lower() for m in re.findall(r"[\"']([A-Za-z][\w.\-]*)(?:\[[^\]]*\])?\s*(?:[<>=~!;][^\"']*)?[\"']", text))
     elif name == "go.mod":
         found.update(m.split("/")[-1] for m in re.findall(r"(?m)^\s*([\w.\-/]+)\s+v\d", text))
     return found
@@ -292,6 +304,52 @@ def secret_hits(rel: str, text: str) -> list[str]:
     return hits
 
 
+def projects(manifest_deps: dict[str, set[str]], files: list[tuple[str, str | None, str | None]]) -> list[dict]:
+    """Proyectos de un monorepo: una carpeta con manifiesto. Cada archivo cuenta para el proyecto más profundo que lo contiene.
+    Vacío si hay un solo proyecto (el repo entero)."""
+    dirs = sorted(manifest_deps, key=lambda d: (d != ".", -d.count("/"), d))
+    if len([d for d in dirs if d != "."]) < 2:
+        return []
+    data = {d: {"langs": Counter(), "layers": Counter(), "tests": 0} for d in dirs}
+    ordered = sorted(dirs, key=lambda d: -len(d))
+    for rel, lang, layer in files:
+        owner = next((d for d in ordered if d != "." and (rel == d or rel.startswith(d + "/"))), "." if "." in data else None)
+        if owner is None:
+            continue
+        if lang:
+            data[owner]["langs"][lang] += 1
+        if layer:
+            data[owner]["layers"][layer] += 1
+    out = []
+    for d in sorted(dirs):
+        app, test = classify(manifest_deps[d])
+        langs = dict(data[d]["langs"].most_common(4))
+        if not langs and not app and not test:
+            continue  # manifiesto sin código propio (por ejemplo, el package.json de la raíz con herramientas)
+        item = {"carpeta": d, "lenguajes": langs, "frameworks_app": app, "frameworks_test": test,
+                "tests_por_capa": {l: data[d]["layers"][l] for l in LAYERS}}
+        item["stack_sugerido"] = suggest_stack(item)
+        out.append(item)
+    return out[:MAX_PROJECTS]
+
+
+def layer_gaps(r: dict) -> list[str]:
+    """Capas que faltan según lo que hay: backend o specs de API sin tests de API, frontend sin E2E, código sin unit."""
+    c = r["tests_por_capa"]
+    if sum(c.values()) == 0:
+        return []  # "sin archivos de test" ya lo dice
+    gaps = []
+    app = set(r["frameworks_app"])
+    if (app & BACKEND_APPS or r.get("specs_api")) and c["api"] == 0:
+        why = ", ".join(sorted(app & BACKEND_APPS)) or "specs de API"
+        gaps.append(f"tiene backend ({why}) y ningún test de API")
+    if app & FRONTEND_APPS and c["e2e"] == 0:
+        gaps.append(f"tiene frontend ({', '.join(sorted(app & FRONTEND_APPS))}) y ningún test E2E")
+    if app and c["unit"] == 0:
+        gaps.append("tiene código de aplicación y ningún test unitario")
+    return gaps
+
+
 def scan_repo(repo: Path, churn_days: int) -> dict:
     langs: Counter = Counter()
     deps: set[str] = set()
@@ -302,17 +360,24 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
     layers: Counter = Counter()
     secret_content: list[str] = []
     state: dict = {}
+    ci_commands: set[str] = set()
+    manifest_deps: dict[str, set[str]] = {}   # carpeta del manifiesto → dependencias
+    files: list[tuple[str, str | None, str | None]] = []  # (ruta, lenguaje, capa si es test)
 
     for f in walk(repo, state):
         rel = f.relative_to(repo).as_posix()
         name = f.name
-        if f.suffix in LANG_EXT:
-            langs[LANG_EXT[f.suffix]] += 1
-        if name in ("package.json", "pom.xml", "build.gradle", "build.gradle.kts", "pyproject.toml", "go.mod",
-                    "Pipfile", "setup.cfg") or name.startswith("requirements") and name.endswith(".txt") \
+        lang = LANG_EXT.get(f.suffix)
+        layer = None
+        if lang:
+            langs[lang] += 1
+        if name in MANIFEST_NAMES or name.startswith("requirements") and name.endswith(".txt") \
                 or f.suffix in (".csproj", ".fsproj", ".vbproj"):
             manifests.append(rel)
-            deps |= deps_from_manifest(f)
+            found = deps_from_manifest(f)
+            deps |= found
+            folder = rel.rsplit("/", 1)[0] if "/" in rel else "."
+            manifest_deps.setdefault(folder, set()).update(found)
         in_tests_dir = "/__tests__/" in f"/{rel}" and TEST_DIR_FILE.search(name)
         if TEST_FILE.search(name) or in_tests_dir:
             text = read(f)
@@ -322,14 +387,24 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
             if name.endswith(".feature"):
                 feature_files += 1
             else:
-                layers[test_layer(rel, text)] += 1
+                layer = test_layer(rel, text)
+                layers[layer] += 1
             kit_ids.update(f"US{int(a)}-S{b}" for a, b in ID_IN_TEXT.findall(text))
+        is_ci = True
         if name in CI_FILES:
             ci.append(f"{CI_FILES[name]} ({rel})")
         elif rel.startswith(".github/workflows/") and f.suffix in (".yml", ".yaml"):
             ci.append(f"GitHub Actions ({rel})")
         elif rel.startswith(".circleci/"):
             ci.append(f"CircleCI ({rel})")
+        else:
+            is_ci = rel.startswith(".github/actions/") and name in ("action.yml", "action.yaml")  # acciones propias que usa el CI
+        if is_ci:
+            for line in read(f).splitlines():
+                if line.lstrip().startswith("#"):
+                    continue
+                ci_commands.update(re.sub(r"\s+", " ", m.group(1).strip()) for m in CI_TEST_CMD.finditer(line))
+        files.append((rel, lang, layer))
         if name.startswith("Dockerfile") or re.match(r"^(docker-)?compose.*\.ya?ml$", name) or name == "Chart.yaml":
             containers.append(rel)
         elif f.suffix == ".tf":
@@ -357,6 +432,8 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
         "features_gherkin": feature_files,
         "ids_del_kit": len(kit_ids),
         "ci": sorted(set(ci)),
+        "ci_corre_tests": sorted(ci_commands)[:15],
+        "proyectos": projects(manifest_deps, files),
         "contenedores_infra": sorted(containers)[:20],
         "specs_api": sorted(api_specs)[:20],
         "variables_de_entorno": env_vars,
@@ -414,6 +491,12 @@ def suggest_stack(r: dict) -> str:
     return winners[0]
 
 
+def ci_cell(r: dict) -> str:
+    if not r["ci"]:
+        return "**no**"
+    return "sí, corre tests" if r["ci_corre_tests"] else "sí, **sin tests**"
+
+
 def _cell(text: str) -> str:
     return str(text).replace("|", "\\|").replace("\n", " ")
 
@@ -435,7 +518,7 @@ def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None =
         lines.append(
             f"| {_cell(r['nombre'])} | {langs} | {', '.join(r['frameworks_app']) or '—'} | {', '.join(r['frameworks_test']) or '—'} | "
             f"{r['archivos_de_test']} | {r['tests_por_capa']['unit']} / {r['tests_por_capa']['api']} / {r['tests_por_capa']['e2e']} | "
-            f"{'sí' if r['ci'] else '**no**'} | {len(r['specs_api']) or '—'} | "
+            f"{ci_cell(r)} | {len(r['specs_api']) or '—'} | "
             f"{'sí' if r['contenedores_infra'] else '—'} | `{suggest_stack(r)}` |"
         )
 
@@ -445,6 +528,14 @@ def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None =
             alerts.append(f"- **{r['nombre']}**: sin archivos de test detectados.")
         if not r["ci"]:
             alerts.append(f"- **{r['nombre']}**: sin pipeline de CI detectado.")
+        elif not r["ci_corre_tests"]:
+            alerts.append(f"- **{r['nombre']}**: el CI no corre ningún test (no se encontró `npm test`, `dotnet test`, `mvn test`, "
+                          f"`pytest`, `playwright test` ni similares; pueden estar en un script aparte: confirmarlo).")
+        for gap in layer_gaps(r):
+            alerts.append(f"- **{r['nombre']}**: {gap}.")
+        for pr in r["proyectos"]:
+            if sum(pr["tests_por_capa"].values()) == 0 and pr["frameworks_app"]:
+                alerts.append(f"- **{r['nombre']}** · `{pr['carpeta']}`: proyecto con código de aplicación y sin tests.")
         if not r["readme"]:
             alerts.append(f"- **{r['nombre']}**: sin README.")
         secrets = r["git"].get("secretos_en_git") if r["git"] else r["posibles_secretos_versionados"]
@@ -478,10 +569,20 @@ def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None =
                      f"por capa: unit {c['unit']} · api {c['api']} · e2e {c['e2e']}; "
                      f"{r['features_gherkin']} .feature; {r['ids_del_kit']} escenarios con ID del kit.")
         lines.append(f"- **CI:** {', '.join(r['ci']) or '—'}")
+        if r["ci"]:
+            lines.append(f"- **Tests en CI:** {', '.join(f'`{c}`' for c in r['ci_corre_tests']) or 'ninguno encontrado'}")
         lines.append(f"- **Contenedores / infra:** {', '.join(r['contenedores_infra'][:8]) or '—'}")
         lines.append(f"- **Specs de API:** {', '.join(r['specs_api'][:8]) or '—'}")
         for path, names in r["variables_de_entorno"].items():
             lines.append(f"- **Variables de entorno** ({path}): {', '.join(names) or '—'}")
+        if r["proyectos"]:
+            lines += ["", f"Proyectos ({len(r['proyectos'])}):", "",
+                      "| Carpeta | Lenguajes | App | Tests (frameworks) | Unit / API / E2E | Stack sugerido |", "|---|---|---|---|---|---|"]
+            for pr in r["proyectos"]:
+                c = pr["tests_por_capa"]
+                lines.append(f"| `{_cell(pr['carpeta'])}` | {', '.join(pr['lenguajes']) or '—'} | {', '.join(pr['frameworks_app']) or '—'} | "
+                             f"{', '.join(pr['frameworks_test']) or '—'} | {c['unit']} / {c['api']} / {c['e2e']} | `{pr['stack_sugerido']}` |")
+            lines.append("")
         if g and g["archivos_mas_cambiados"]:
             top = ", ".join(f"`{p}` ({n})" for p, n in g["archivos_mas_cambiados"][:5])
             lines.append(f"- **Más cambiados en {churn_days} días:** {top}")
@@ -541,7 +642,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{len(data)} repos analizados → {a.out / 'mapa-qa.md'} y {a.out / 'inventory.json'}")
     for r in data:
         c = r["tests_por_capa"]
-        print(f"  - {r['nombre']}: {', '.join(list(r['lenguajes'])[:2]) or '—'} · tests {r['archivos_de_test']} "
+        extra = f" · {len(r['proyectos'])} proyectos" if r["proyectos"] else ""
+        print(f"  - {r['nombre']}{extra}: {', '.join(list(r['lenguajes'])[:2]) or '—'} · tests {r['archivos_de_test']} "
               f"(unit {c['unit']} · api {c['api']} · e2e {c['e2e']}) · {', '.join(r['frameworks_test']) or 'sin framework de test'}")
     return 0
 

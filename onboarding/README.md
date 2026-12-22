@@ -15,7 +15,9 @@ Detecta, por repo:
 - Lenguajes y frameworks de app y de test (npm, .NET, Maven/Gradle, Python, Go). El stack sugerido de `automation/` sale del lenguaje **dominante** (por cantidad de archivos).
 - Cantidad y ubicación de los tests (incluidas las carpetas `__tests__/` de Jest), los `.feature` y los IDs del kit (`US<n>-S<nn>`).
 - **Tests por capa (unit / API / E2E):** primero por la carpeta más cercana al archivo (`tests/api/`, `e2e/`, `integration/`, `*IT.java`) y, si la ruta no lo dice, por lo que usa el test (Playwright/Selenium/Cypress → E2E; REST Assured, supertest, `HttpClient`, `requests` → API). Sin señales cuenta como unit. Es una heurística: un test que menciona `page.goto` como texto se cuenta como E2E.
-- CI, contenedores e infraestructura, y specs de API (OpenAPI, proto, GraphQL, Postman).
+- **Monorepos:** si un repo tiene varias carpetas con manifiesto, cada una aparece como proyecto, con sus lenguajes, sus tests por capa y su stack sugerido.
+- CI, contenedores e infraestructura, y specs de API (OpenAPI, proto, GraphQL, Postman). Del CI, además, **qué comandos de test corre** (`npm test`, `dotnet test`, `mvn test`, `gradle test`, `pytest`, `playwright test`, `go test` y similares, también en acciones propias de `.github/actions/`); si no corre ninguno, se alerta.
+- **Capas faltantes:** backend (Express, ASP.NET Core, Spring Boot, FastAPI…) o specs de API sin tests de API; frontend (React, Angular, Vue…) sin E2E; código de aplicación sin unit; y en un monorepo, proyectos con código y sin tests.
 - Variables de entorno declaradas en `.env.example`: **solo los nombres**.
 - Actividad de git y archivos más cambiados (hotspots).
 - **Posibles secretos**, sin copiar nunca el valor:
@@ -31,6 +33,6 @@ Genera `inventory.json` y `mapa-qa.md` (con tabla de repos, alertas, detalle y s
 
 Instalación para Claude Code: copiar el archivo a `~/.claude/commands/` (para todos los proyectos) o a `.claude/commands/` del proyecto. Para que encuentre el script, definir la variable `QA_KIT_HOME` con la ruta del kit. Uso: `/qa-onboard ~/empresa/repos`.
 
-Tests: `python -m unittest discover -s onboarding/tests` (desde la raíz del kit).
+Tests: `python -m unittest discover -s onboarding/tests` (desde la raíz del kit). Incluyen tests de coherencia: las secciones, campos del inventario y opciones que nombra `/qa-onboard` tienen que existir en el script.
 
 Estado: funcional.

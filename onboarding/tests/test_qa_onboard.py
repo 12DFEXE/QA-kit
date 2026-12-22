@@ -1,6 +1,7 @@
 """Tests de qa_onboard.py. Ejecutar desde la raíz del kit:  python -m unittest discover -s onboarding/tests"""
 
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -202,6 +203,114 @@ class SecretContentTests(unittest.TestCase):
                 self.assertNotIn("clave-incorrecta", text)
         self.assertIn("posibles secretos escritos en archivos versionados", md)
         self.assertIn("probablemente datos de prueba", md)
+
+
+class MonorepoAndCiTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self._tmp.name) / "mono"
+        write(self.repo, "package.json", '{"devDependencies": {"turbo": "2"}}')  # raíz solo con herramientas
+        write(self.repo, "apps/web/package.json", '{"dependencies": {"react": "19"}, "devDependencies": {"jest": "29"}}')
+        write(self.repo, "apps/web/src/App.tsx", "export {}")
+        write(self.repo, "apps/web/src/App.test.tsx", "expect(1).toBe(1)")
+        write(self.repo, "services/orders/pom.xml", "<project><artifactId>spring-boot-starter-web</artifactId></project>")
+        write(self.repo, "services/orders/src/main/java/Orders.java", "class Orders {}")
+        write(self.repo, "services/orders/src/test/java/OrdersIT.java", "class OrdersIT {}")
+        write(self.repo, "services/billing/pyproject.toml", 'dependencies = ["fastapi"]')
+        write(self.repo, "services/billing/app.py", "x = 1")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_projects_of_a_monorepo(self):
+        r = qa_onboard.scan_repo(self.repo, 90)
+        by = {p["carpeta"]: p for p in r["proyectos"]}
+        self.assertEqual(sorted(by), ["apps/web", "services/billing", "services/orders"])  # la raíz sin código no cuenta
+        self.assertEqual(by["apps/web"]["stack_sugerido"], "typescript-playwright")
+        self.assertEqual(by["apps/web"]["tests_por_capa"], {"unit": 1, "api": 0, "e2e": 0})
+        self.assertEqual(by["services/orders"]["tests_por_capa"]["api"], 1)
+        self.assertEqual(by["services/orders"]["stack_sugerido"], "java-restassured-selenium")
+        self.assertEqual(by["services/billing"]["frameworks_app"], ["FastAPI"])
+        md = qa_onboard.to_markdown([r], 90)
+        self.assertIn("Proyectos (3):", md)
+        self.assertIn("`services/billing`: proyecto con código de aplicación y sin tests", md)
+        self.assertIn("tiene frontend (React) y ningún test E2E", md)
+
+    def test_single_project_repo_has_no_projects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "package.json", "{}")
+            write(Path(tmp), "src/a.ts", "")
+            self.assertEqual(qa_onboard.scan_repo(Path(tmp), 90)["proyectos"], [])
+
+    def test_ci_without_tests_is_alerted(self):
+        write(self.repo, ".github/workflows/deploy.yml", "steps:\n  - run: npm ci\n  - run: npm run build\n  # - run: npm test\n")
+        r = qa_onboard.scan_repo(self.repo, 90)
+        self.assertEqual(r["ci_corre_tests"], [])  # el comentario no cuenta
+        md = qa_onboard.to_markdown([r], 90)
+        self.assertIn("sí, **sin tests**", md)
+        self.assertIn("el CI no corre ningún test", md)
+
+    def test_ci_test_commands_are_found(self):
+        write(self.repo, ".github/workflows/ci.yml", "steps:\n  - run: npm run test:unit\n  - run: npx playwright test --project=chromium\n")
+        write(self.repo, ".gitlab-ci.yml", "test:\n  script:\n    - ./mvnw -B verify\n    - uv run pytest -q\n")
+        write(self.repo, ".github/actions/setup/action.yml", "runs:\n  steps:\n    - run: dotnet test\n")
+        r = qa_onboard.scan_repo(self.repo, 90)
+        self.assertEqual(r["ci_corre_tests"], ["dotnet test", "mvnw -B verify", "npm run test:unit", "npx playwright test", "uv run pytest"])
+        self.assertIn("sí, corre tests", qa_onboard.to_markdown([r], 90))
+
+    def test_layer_gaps(self):
+        base = {"frameworks_app": [], "specs_api": [], "tests_por_capa": {"unit": 3, "api": 0, "e2e": 0}}
+        self.assertEqual(qa_onboard.layer_gaps(base), [])
+        self.assertEqual(qa_onboard.layer_gaps({**base, "specs_api": ["openapi.yaml"]}), ["tiene backend (specs de API) y ningún test de API"])
+        self.assertIn("tiene backend (Express) y ningún test de API", qa_onboard.layer_gaps({**base, "frameworks_app": ["Express"]}))
+        self.assertEqual(qa_onboard.layer_gaps({**base, "tests_por_capa": {"unit": 0, "api": 0, "e2e": 0}, "frameworks_app": ["React"]}), [])
+        self.assertEqual(qa_onboard.layer_gaps({**base, "frameworks_app": ["Angular"], "tests_por_capa": {"unit": 0, "api": 0, "e2e": 2}}),
+                         ["tiene código de aplicación y ningún test unitario"])
+
+
+class CommandCoherenceTests(unittest.TestCase):
+    """El comando /qa-onboard nombra secciones, campos y opciones: tienen que existir en el script."""
+
+    COMMAND = Path(__file__).resolve().parents[1] / "commands" / "qa-onboard.md"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = cls.COMMAND.read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "repo/package.json", "{}")
+            out = Path(tmp) / "out"
+            qa_onboard.main([str(Path(tmp) / "repo"), "--out", str(out)])
+            cls.inventory = json.loads((out / "inventory.json").read_text(encoding="utf-8"))
+            cls.mapa = (out / "mapa-qa.md").read_text(encoding="utf-8")
+
+    def test_frontmatter(self):
+        self.assertTrue(self.text.startswith("---\n"))
+        head = self.text.split("---", 2)[1]
+        self.assertIn("description:", head)
+        self.assertIn("argument-hint:", head)
+
+    def test_script_path_and_options_exist(self):
+        kit = self.COMMAND.parents[2]
+        for rel in set(re.findall(r"onboarding/scripts/[\w.]+\.py", self.text)):
+            self.assertTrue((kit / rel).exists(), rel)
+        options = set(re.findall(r"(?<![\w-])--[a-z][\w-]*", self.text))
+        self.assertTrue(options)
+        parser_src = Path(qa_onboard.__file__).read_text(encoding="utf-8")
+        for opt in options:
+            self.assertIn(f'"{opt}"', parser_src, opt)
+
+    def test_inventory_fields_cited_exist(self):
+        keys = set(self.inventory) | set(self.inventory["repos"][0]) | {"inventory.json"}
+        cited = set(re.findall(r"`([a-z]+(?:_[a-z]+)+)`", self.text))
+        self.assertTrue(cited, "el comando debería citar campos del inventario")
+        self.assertEqual(sorted(cited - keys), [])
+
+    def test_ai_sections_match_the_generated_map(self):
+        cited = re.findall(r"^(\d)\. \*\*([^:*]+):?\*\*", self.text, re.M)
+        self.assertEqual([n for n, _ in cited], ["4", "5", "6", "7", "8"])
+        for n, title in cited:
+            self.assertIn(f"## {n}. {title.strip()} (IA)", self.mapa)
+        self.assertIn("(IA)", self.mapa)
 
 
 if __name__ == "__main__":

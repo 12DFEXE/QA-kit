@@ -28,7 +28,8 @@ Si el script avisa que una ruta no tiene repos, confirmá con el usuario si la r
 Leé `inventory.json` y, por cada repo, solo lo necesario:
 
 - `README` y documentación de arquitectura, si existe.
-- Pipelines de CI listados: qué jobs hay, qué tests corren, a qué entornos despliegan.
+- Pipelines de CI listados: qué jobs hay, a qué entornos despliegan y qué tests corren. `ci_corre_tests` trae los comandos de test encontrados; si está vacío, buscá si los tests se llaman desde un script o una acción aparte antes de confirmar la alerta "el CI no corre ningún test".
+- En un monorepo, `proyectos` lista cada carpeta con manifiesto, con sus lenguajes, sus tests por capa (`tests_por_capa`) y su stack sugerido: analizá cada proyecto por separado.
 - `docker-compose` y charts: servicios, bases de datos, colas y puertos.
 - Variables de entorno declaradas (solo los nombres): las `*_URL`, `*_HOST` y `*_ENDPOINT` muestran las integraciones entre servicios y con terceros.
 - Specs de API: recursos principales y autenticación.
@@ -42,7 +43,7 @@ Reemplazá cada marcador `<...>` de las secciones 4 a 8:
 4. **Arquitectura e integraciones:** qué servicio llama a cuál, datos, colas y terceros. Si ayuda, sumá un diagrama Mermaid corto.
 5. **Entornos y cómo correr los tests:** entornos que aparecen en CI y el comando exacto para correr cada suite.
 6. **Zonas de riesgo:** dinero, autenticación y permisos, datos personales, integraciones externas y hotspots de cambios. Cada una con su motivo y su fuente (archivo).
-7. **Plan inicial de QA:** por repo, qué capa falta (unit, API o E2E), qué stack de `automation/` del kit conviene (empezá por el sugerido en la tabla) y qué 2 o 3 flujos cubrir primero con `sdd/` y `manual/`.
+7. **Plan inicial de QA:** por repo (y por proyecto en un monorepo), qué capa falta (unit, API o E2E; partí de las alertas de capa faltante del mapa), qué stack de `automation/` del kit conviene (empezá por el sugerido en la tabla) y qué 2 o 3 flujos cubrir primero con `sdd/` y `manual/`.
 8. **Preguntas para el equipo:** lo que no se pudo deducir del código (accesos, datos de prueba, ambientes, ownership).
 
 ## Reglas
