@@ -25,6 +25,9 @@ python scripts/qa_manual.py check  historias/US12-login-con-2fa --features ../sp
 python scripts/qa_manual.py sync   historias/US12-login-con-2fa --features ../specs/012-x/qa  # trae de sdd los cambios de los escenarios
 python scripts/qa_manual.py report historias/US12-login-con-2fa          # actualiza las métricas de 05-reporte.md
 python scripts/qa_manual.py report historias/US12-login-con-2fa --ciclo R2  # métricas solo del ciclo R2
+python scripts/qa_manual.py report historias/US12-login-con-2fa --html salida/US12.html  # además, el reporte en HTML
+python scripts/qa_manual.py summary historias                          # tabla con todas las historias
+python scripts/qa_manual.py summary historias --html salida/resumen.html  # el resumen en HTML
 ```
 
 - `check` sale con código 1 si hay errores, así que también sirve en CI. Además de IDs, capas y referencias, revisa:
@@ -38,6 +41,8 @@ python scripts/qa_manual.py report historias/US12-login-con-2fa --ciclo R2  # m�
 - **Exploratoria:** `report` resume sesiones, minutos y hallazgos por tipo, y lista los escenarios propuestos para sumarlos a la Test Strategy de `sdd`.
 - `sync` aplica lo que define `sdd` (ID, título, capa y prioridad) y agrega los escenarios nuevos. No toca ejecuciones ni bugs, y conserva las precondiciones, los pasos y el resultado esperado que escribió QA (con `--pasos` también los trae del `.feature`). Los casos que ya no están en `sdd` se conservan y se avisan.
 - `report` sugiere un veredicto: **NO APTO** si hay un bug Crítico o Alto abierto, o un caso de prioridad Alta que falla o está bloqueado. **APTO CON RIESGOS** si queda algo fallado, bloqueado, sin ejecutar o con bugs abiertos. **APTO** en el resto de los casos. La decisión final la escribe QA en "Veredicto final".
+- **Resumen (`summary`):** una fila por historia de la carpeta (busca las que tienen `02-casos.md`, en cualquier nivel) con casos, resultados, avance, bugs abiertos por severidad, último ciclo y versión, veredicto sugerido y final. No modifica archivos. `--out` lo guarda en markdown, `--json` lo da en JSON y `--strict` sale con 1 si alguna historia queda NO APTO o SIN CASOS (para usarlo como gate de release).
+- **HTML para compartir (`--html`):** `report --html` exporta la historia completa (métricas, casos, ciclos, bugs, ejecuciones, exploratoria y el resumen y veredicto que escribió QA) y `summary --html` el resumen. Son un solo archivo, sin librerías ni conexión a internet, con modo claro y oscuro; se abren en cualquier navegador. La evidencia va como enlace relativo al HTML (no se embebe), así que para compartirla hay que mandar también `evidencia/`. Todo el contenido se escapa y solo se aceptan enlaces `http(s)` o relativos. Los textos `<...>` de la plantilla sin completar no se exportan. **No exporta si `check` encuentra credenciales escritas (M030).**
 - **Con sdd:** `qa_check.py verify|trace|report --manual historias/US12-...` suma esta ejecución (y los bugs de `04-bugs.md`) al estado de los escenarios de la feature, cuando no hay resultado automático. Es la misma regla de veredicto: un test del kit verifica que las dos coincidan.
 - `historias/` se crea al lado de `scripts/`. Con `--root` se puede crear en otra carpeta, por ejemplo dentro del repo del proyecto.
 

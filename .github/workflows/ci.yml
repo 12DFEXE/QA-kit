@@ -30,6 +30,7 @@ jobs:
         run: |
           python sdd/scripts/qa_check.py lint --qa-dir "$QA_DIR" --spec sdd/examples/001-demo/spec.md
           python manual/scripts/qa_manual.py check manual/examples/US1-demo-de-posts-y-elementos --features "$QA_DIR"
+          python manual/scripts/qa_manual.py summary manual/examples --strict --html "$RUNNER_TEMP/resumen.html"
 
   typescript-playwright:
     runs-on: ubuntu-latest

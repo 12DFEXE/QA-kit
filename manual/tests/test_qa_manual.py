@@ -295,3 +295,85 @@ class ExploratoryTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SummaryTests(Base):
+    def test_summary_lists_every_story_with_its_verdict(self):
+        self.runs("| 2026-01-01 | US1-S01 | Pasa | qa | - | | |", "| 2026-01-01 | US1-S02 | Pasa | qa | - | | |")
+        other = qa_manual.cmd_new("US2", "Otra", self.root, None, False)
+        (other / "02-casos.md").write_text(CASOS.replace("US1-", "US2-"), encoding="utf-8")
+        (other / "03-ejecucion.md").write_text(
+            "| Fecha | ID | Resultado |\n|---|---|---|\n| 2026-01-01 | US2-S01 | Falla |\n", encoding="utf-8")
+        s = qa_manual.summary(self.root)
+        self.assertEqual([r["historia"] for r in s["filas"]], ["US1", "US2"])
+        self.assertEqual([r["titulo"] for r in s["filas"]], ["Demo", "Otra"])
+        self.assertEqual([r["veredicto_sugerido"] for r in s["filas"]], ["APTO", "NO APTO"])
+        self.assertEqual(s["por_veredicto"], {"APTO": 1, "NO APTO": 1})
+        self.assertIn("| US2 | Otra |", qa_manual.summary_markdown(s))
+
+    def test_summary_does_not_modify_files_and_strict_fails_on_no_apto(self):
+        self.runs("| 2026-01-01 | US1-S01 | Falla | qa | - | | |")
+        before = {p: p.read_bytes() for p in self.story.iterdir() if p.is_file()}
+        self.assertEqual(qa_manual.main(["summary", str(self.root)]), 0)
+        self.assertEqual(qa_manual.main(["summary", str(self.root), "--strict"]), 1)
+        self.assertEqual(before, {p: p.read_bytes() for p in self.story.iterdir() if p.is_file()})
+
+    def test_summary_of_a_single_story_folder(self):
+        self.assertEqual(len(qa_manual.summary(self.story)["filas"]), 1)
+
+
+class HtmlTests(Base):
+    def test_story_html_escapes_content_and_drops_unsafe_links(self):
+        (self.story / "02-casos.md").write_text(CASOS.replace("| uno |", "| uno <script>alert(1)</script> |"), encoding="utf-8")
+        self.runs("| 2026-01-01 | US1-S01 | Pasa | qa | - | | [x](javascript:alert(1)) |")
+        out = self.root / "out" / "US1.html"
+        self.assertEqual(qa_manual.main(["report", str(self.story), "--html", str(out)]), 0)
+        page = out.read_text(encoding="utf-8")
+        self.assertTrue(page.startswith("<!DOCTYPE html>"))
+        self.assertNotIn("<script>", page)
+        self.assertIn("&lt;script&gt;", page)
+        self.assertNotIn("javascript:", page.replace("[x](javascript:alert(1))", ""))
+        self.assertNotIn('href="javascript', page)
+
+    def test_story_html_links_evidence_relative_to_the_output(self):
+        (self.story / "evidencia" / "s01.png").write_bytes(b"png")
+        self.runs("| 2026-01-01 | US1-S01 | Pasa | qa | s01.png | | |")
+        out = self.root / "salida" / "US1.html"
+        qa_manual.main(["report", str(self.story), "--html", str(out)])
+        self.assertIn(f'href="../{self.story.name}/evidencia/s01.png"', out.read_text(encoding="utf-8"))
+
+    def test_export_refuses_when_credentials_are_written(self):
+        (self.story / "01-analisis.md").write_text("password: Sup3rSecreta99\n", encoding="utf-8")
+        out = self.root / "US1.html"
+        with self.assertRaises(SystemExit) as ctx:
+            qa_manual.main(["report", str(self.story), "--html", str(out)])
+        self.assertIn("M030", str(ctx.exception))
+        self.assertNotIn("Sup3rSecreta99", str(ctx.exception))
+        self.assertFalse(out.exists())
+        with self.assertRaises(SystemExit):
+            qa_manual.main(["summary", str(self.root), "--html", str(out)])
+        self.assertFalse(out.exists())
+
+    def test_summary_html_has_one_row_per_story(self):
+        out = self.root / "resumen.html"
+        qa_manual.main(["summary", str(self.root), "--html", str(out)])
+        page = out.read_text(encoding="utf-8")
+        self.assertEqual(page.count("<tr>") - 1, 1)  # encabezado + una historia
+        self.assertIn("Demo", page)
+
+    def test_story_html_skips_template_placeholders(self):
+        out = self.root / "US1.html"
+        qa_manual.main(["report", str(self.story), "--html", str(out)])
+        page = out.read_text(encoding="utf-8")
+        self.assertNotIn("&lt;Qu", page)  # "<Qué se probó...>" de la plantilla
+        self.assertNotIn("<h2>Resumen</h2>", page)
+        self.assertNotIn("<h2>Veredicto final</h2>", page)
+
+    def test_markdown_to_html_basics(self):
+        h = qa_manual.markdown_to_html("## Título\n\nTexto **fuerte** y `code`.\n\n- a\n- [b](https://x.test)\n\n| A | B |\n|---|---|\n| 1 | 2 |\n<!-- oculto -->")
+        self.assertIn("<h3>Título</h3>", h)
+        self.assertIn("<strong>fuerte</strong>", h)
+        self.assertIn("<code>code</code>", h)
+        self.assertIn('<a href="https://x.test">b</a>', h)
+        self.assertIn("<td>1</td>", h)
+        self.assertNotIn("oculto", h)

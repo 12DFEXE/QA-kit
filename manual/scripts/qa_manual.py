@@ -11,21 +11,27 @@ Subcomandos:
           compara los casos con los .feature de sdd.
   sync    Actualiza 02-casos.md desde los .feature de sdd sin tocar ejecuciones ni bugs.
   report  Calcula métricas, sugiere un veredicto y las escribe en 05-reporte.md. Con --ciclo, solo
-          con las ejecuciones de ese ciclo; si hay ciclos, compara cada caso entre ciclos.
+          con las ejecuciones de ese ciclo; si hay ciclos, compara cada caso entre ciclos. Con --html
+          exporta además un HTML de un solo archivo para compartir.
+  summary Tabla con todas las historias de una carpeta: veredicto sugerido y final, avance, bugs
+          abiertos y último ciclo. No modifica archivos. Con --html exporta un HTML de un solo archivo.
 
 Ejemplos:
   python qa_manual.py new US12 "Login con 2FA"
   python qa_manual.py new US1 "Demo" --features ../sdd/examples/001-demo/qa
   python qa_manual.py check historias/US12-login-con-2fa --features ../specs/012-login/qa
   python qa_manual.py sync  historias/US12-login-con-2fa --features ../specs/012-login/qa
-  python qa_manual.py report historias/US12-login-con-2fa
+  python qa_manual.py report historias/US12-login-con-2fa --html salida/US12.html
+  python qa_manual.py summary historias --html salida/resumen.html
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import html
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -699,6 +705,319 @@ def cmd_report(folder: Path, ciclo: str | None = None) -> dict:
     return m
 
 
+# --------------------------------------------------------------------------- resumen de todas las historias
+
+def story_title(folder: Path) -> str:
+    """Título de la historia: el encabezado '# US1 · Título — Parte' sin la parte."""
+    for name in FILES:
+        path = folder / name
+        if not path.exists():
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("# "):
+                title = re.split(r"\s+—\s+", line[2:].strip(), maxsplit=1)[0]
+                title = re.sub(r"^US\d+\s*·\s*", "", title)  # la historia va en su propia columna
+                if "{{" not in title:
+                    return title
+                break
+    return folder.name
+
+
+def story_folders(root: Path) -> list[Path]:
+    """La carpeta misma si es una historia; si no, las historias que contiene (cualquier nivel)."""
+    if (root / "02-casos.md").exists():
+        return [root]
+    return sorted({p.parent for p in root.rglob("02-casos.md")}, key=lambda p: p.as_posix().lower())
+
+
+def summary(root: Path) -> dict:
+    if not root.is_dir():
+        raise SystemExit(f"No existe la carpeta {root}.")
+    rows = []
+    for folder in story_folders(root):
+        m = metrics(folder)
+        final, accepted = final_verdict(folder)
+        last = m["ciclos"][-1] if m["ciclos"] else None
+        rows.append({
+            "carpeta": folder.relative_to(root).as_posix() if folder != root else folder.name,
+            "historia": story_us(folder) or "—", "titulo": story_title(folder),
+            "casos": m["total"], "resultados": m["resultados"], "ejecucion_pct": m["ejecucion_pct"], "pasa_pct": m["pasa_pct"],
+            "bugs_abiertos": m["bugs_abiertos"], "bugs_abiertos_por_severidad": m["bugs_abiertos_por_severidad"],
+            "ultimo_ciclo": last["ciclo"] if last else None, "ultima_version": (last["versiones"][-1] if last and last["versiones"] else None),
+            "veredicto_sugerido": m["veredicto_sugerido"], "veredicto_final": final, "aceptado": accepted,
+        })
+    por_veredicto: dict[str, int] = {}
+    for r in rows:
+        v = r["veredicto_final"] or r["veredicto_sugerido"]
+        por_veredicto[v] = por_veredicto.get(v, 0) + 1
+    return {"carpeta": str(root), "historias": len(rows), "por_veredicto": por_veredicto, "filas": rows}
+
+
+def summary_markdown(s: dict) -> str:
+    if not s["filas"]:
+        return f"No hay historias en {s['carpeta']} (se buscan carpetas con 02-casos.md)."
+    order = ("NO APTO", "SIN CASOS", "APTO CON RIESGOS", "APTO")
+    conteo = " · ".join(f"{v} {s['por_veredicto'][v]}" for v in order if v in s["por_veredicto"])
+    lines = [f"**{s['historias']} {'historia' if s['historias'] == 1 else 'historias'}** — {conteo}", "",
+             "| Historia | Título | Casos | Pasa / Falla / Bloq. / No ej. | Ejecución | Bugs abiertos (C·A·M·B) | Último ciclo | Sugerido | Final |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for r in s["filas"]:
+        res, sev = r["resultados"], r["bugs_abiertos_por_severidad"]
+        ciclo = f"{r['ultimo_ciclo']} ({r['ultima_version']})" if r["ultima_version"] else (r["ultimo_ciclo"] or "—")
+        final = (r["veredicto_final"] or "—") + (" (aceptado)" if r["aceptado"] and r["veredicto_final"] else "")
+        lines.append(f"| {r['historia']} | {_md_cell(r['titulo'])} | {r['casos']} | {res['Pasa']} / {res['Falla']} / {res['Bloqueado']} / {res['No ejecutado']} "
+                     f"| {r['ejecucion_pct']}% | {r['bugs_abiertos']} ({sev['crítica']}·{sev['alta']}·{sev['media']}·{sev['baja']}) "
+                     f"| {ciclo} | {r['veredicto_sugerido']} | {final} |")
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- exportación a HTML (un solo archivo, sin dependencias)
+
+HTML_CSS = """
+:root{--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--bg:#fff;--soft:#f6f8fa;
+--ok:#1a7f37;--ok-bg:#dafbe1;--warn:#9a6700;--warn-bg:#fff8c5;--bad:#cf222e;--bad-bg:#ffebe9}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--line:#3d444d;--bg:#0d1117;--soft:#151b23;
+--ok:#3fb950;--ok-bg:#12261e;--warn:#d29922;--warn-bg:#272115;--bad:#f85149;--bad-bg:#2d1214}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:32px 24px 64px}h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:36px 0 10px;
+padding-bottom:6px;border-bottom:1px solid var(--line)}h3{font-size:16px;margin:20px 0 8px}.meta{color:var(--muted);font-size:13px;margin:0 0 20px}
+.verdicts{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}.card{border:1px solid var(--line);border-radius:8px;padding:12px 16px;min-width:200px;background:var(--soft)}
+.card small{display:block;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:600;font-size:13px;white-space:nowrap}
+.v-ok{color:var(--ok);background:var(--ok-bg)}.v-warn{color:var(--warn);background:var(--warn-bg)}.v-bad{color:var(--bad);background:var(--bad-bg)}
+.v-none{color:var(--muted);background:var(--soft);border:1px solid var(--line)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--soft);font-weight:600}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}code{font:13px ui-monospace,Consolas,monospace;background:var(--soft);padding:1px 4px;border-radius:4px}
+a{color:inherit}footer{margin-top:48px;color:var(--muted);font-size:12px}
+"""
+
+
+def _esc(text: object) -> str:
+    return html.escape(str(text), quote=True)
+
+
+def _badge(verdict: str | None) -> str:
+    if not verdict:
+        return '<span class="badge v-none">—</span>'
+    kind = {"APTO": "ok", "APTO CON RIESGOS": "warn", "NO APTO": "bad", "SIN CASOS": "bad",
+            "Pasa": "ok", "Falla": "bad", "Bloqueado": "warn", "No ejecutado": "none"}.get(verdict, "none")
+    return f'<span class="badge v-{kind}">{_esc(verdict)}</span>'
+
+
+def _safe_href(url: str) -> str | None:
+    """Solo enlaces http(s) o rutas relativas: nada de javascript:, data: ni similares."""
+    url = url.strip()
+    if re.match(r"^https?://", url, re.I):
+        return url
+    if re.match(r"^[a-z][a-z0-9+.-]*:", url, re.I) or url.startswith("//"):
+        return None
+    return url
+
+
+def _inline(text: str) -> str:
+    """Markdown en línea (código, negrita, cursiva, enlaces) sobre texto ya escapado."""
+    parts = re.split(r"(`[^`]+`)", text)
+    out = []
+    for part in parts:
+        if part.startswith("`") and part.endswith("`") and len(part) > 1:
+            out.append(f"<code>{_esc(part[1:-1])}</code>")
+            continue
+        s = _esc(part)
+        def link(m: re.Match) -> str:
+            href = _safe_href(html.unescape(m.group(2)))
+            return f'<a href="{_esc(href)}">{m.group(1)}</a>' if href else m.group(1)
+        s = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", link, s)
+        s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
+        s = re.sub(r"(?<![\w*])_(.+?)_(?![\w*])", r"<em>\1</em>", s)
+        out.append(s)
+    return "".join(out)
+
+
+def markdown_to_html(text: str) -> str:
+    """Conversor mínimo para los textos del reporte: encabezados, párrafos, listas y tablas. Escapa todo el HTML."""
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    out: list[str] = []
+    para: list[str] = []
+    items: list[str] = []
+    table: list[list[str]] = []
+
+    def flush() -> None:
+        if para:
+            out.append(f"<p>{_inline(' '.join(para))}</p>")
+            para.clear()
+        if items:
+            out.append("<ul>" + "".join(f"<li>{_inline(i)}</li>" for i in items) + "</ul>")
+            items.clear()
+        if table:
+            head, *body = table
+            rows = [r for r in body if not all(set(c) <= set("-: ") for c in r)]
+            out.append('<div class="scroll"><table><thead><tr>' + "".join(f"<th>{_inline(c)}</th>" for c in head) + "</tr></thead><tbody>"
+                       + "".join("<tr>" + "".join(f"<td>{_inline(c)}</td>" for c in r) + "</tr>" for r in rows) + "</tbody></table></div>")
+            table.clear()
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line == "---":
+            flush()
+        elif (h := re.match(r"^(#{1,4})\s+(.*)", line)):
+            flush()
+            level = min(len(h.group(1)) + 1, 4)
+            out.append(f"<h{level}>{_inline(h.group(2))}</h{level}>")
+        elif line.startswith("|"):
+            if para or items:
+                flush()
+            table.append(_cells(line))
+        elif re.match(r"^[-*]\s+", line):
+            if para or table:
+                flush()
+            items.append(re.sub(r"^[-*]\s+", "", line))
+        else:
+            if items or table:
+                flush()
+            para.append(line)
+    flush()
+    return "\n".join(out)
+
+
+def _table(header: list[str], rows: list[list[str]], num: tuple[int, ...] = ()) -> str:
+    """Tabla HTML: las celdas de `rows` ya vienen escapadas."""
+    th = "".join(f'<th{" class=num" if i in num else ""}>{_esc(h)}</th>' for i, h in enumerate(header))
+    trs = "".join("<tr>" + "".join(f'<td{" class=num" if i in num else ""}>{c}</td>' for i, c in enumerate(r)) + "</tr>" for r in rows)
+    return f'<div class="scroll"><table><thead><tr>{th}</tr></thead><tbody>{trs}</tbody></table></div>'
+
+
+def _page(title: str, body: str) -> str:
+    stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    return (f'<!DOCTYPE html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n'
+            f'<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>{_esc(title)}</title>\n'
+            f"<style>{HTML_CSS}</style>\n</head>\n<body>\n<main>\n{body}\n"
+            f"<footer>Generado el {stamp} con <code>qa_manual.py</code> del QA kit.</footer>\n</main>\n</body>\n</html>\n")
+
+
+def _guard_secrets(folders: list[Path]) -> None:
+    """No se exporta para compartir si hay credenciales escritas (M030)."""
+    found = [f"{folder.name}/{i.where}" for folder in folders for i in secret_issues(folder)]
+    if found:
+        raise SystemExit("No se exporta: hay posibles credenciales escritas (M030) en " + ", ".join(found)
+                         + ". Sacalas de los archivos y volvé a exportar.")
+
+
+def _evidence_links(folder: Path, value: str, out_dir: Path) -> str:
+    links = []
+    for ev in re.split(r"[,\s]+", value.strip()):
+        ev = ev.strip("`")
+        if ev.lower() in NO_VALUE:
+            continue
+        if re.match(r"^https?://", ev, re.I):
+            links.append(f'<a href="{_esc(ev)}">{_esc(ev)}</a>')
+            continue
+        target = next((p for p in (folder / "evidencia" / ev, folder / ev) if p.exists()), None)
+        if target is None:
+            links.append(_esc(ev))
+        else:
+            rel = Path(os.path.relpath(target.resolve(), out_dir.resolve())).as_posix()
+            links.append(f'<a href="{_esc(rel)}">{_esc(ev)}</a>')
+    return ", ".join(links) or "—"
+
+
+def report_html(folder: Path, m: dict, out: Path) -> str:
+    cases, runs, bugs = load(folder)
+    title = story_title(folder)
+    final, accepted = final_verdict(folder)
+    r, sev = m["resultados"], m["bugs_abiertos_por_severidad"]
+    alcance = f"ciclo {m['ciclo']}" if m.get("ciclo") else "última ejecución de cada caso"
+    parts = [f"<h1>{_esc(title)}</h1>", f'<p class="meta">Reporte de pruebas manuales · {_esc(alcance)}</p>',
+             '<div class="verdicts">',
+             f'<div class="card"><small>Veredicto sugerido</small>{_badge(m["veredicto_sugerido"])}</div>',
+             f'<div class="card"><small>Veredicto final</small>{_badge(final)}{" · aceptado" if accepted and final else ""}</div>',
+             f'<div class="card"><small>Ejecución</small><strong>{m["ejecucion_pct"]}%</strong> · éxito {m["pasa_pct"]}%</div>',
+             f'<div class="card"><small>Bugs abiertos</small><strong>{m["bugs_abiertos"]}</strong> de {m["bugs_total"]}</div>',
+             "</div>", "<h2>Métricas</h2>",
+             _table(["Métrica", "Valor"], [
+                 ["Casos", _esc(f"{m['total']} (unit {m['por_capa']['unit']} · api {m['por_capa']['api']} · e2e {m['por_capa']['e2e']})")],
+                 ["Pasa / Falla / Bloqueado / No ejecutado", _esc(f"{r['Pasa']} / {r['Falla']} / {r['Bloqueado']} / {r['No ejecutado']}")],
+                 ["Bugs abiertos por severidad (Crít · Alta · Media · Baja)", _esc(f"{sev['crítica']} · {sev['alta']} · {sev['media']} · {sev['baja']}")],
+                 ["Prioridad Alta sin pasar", _esc(", ".join(m["alta_sin_pasar"]) or "ninguno")],
+             ])]
+    by_id = {norm_id(c.get("id", "")): c for c in cases}
+    parts += ["<h2>Casos</h2>", _table(["ID", "Caso", "Capa", "Prioridad", "Último resultado"], [
+        [_esc(sid), _esc(by_id[sid].get("caso", "")), _esc(by_id[sid].get("capa", "")), _esc(by_id[sid].get("prioridad", "")), _badge(res)]
+        for sid, res in m["estado_por_caso"].items()])]
+    if m["ciclos"]:
+        names = [c["ciclo"] for c in m["ciclos"]]
+        parts += ["<h2>Ciclos</h2>", _table(["Ciclo", "Versión", "Fechas", "Casos ejecutados", "Pasa", "Falla", "Bloqueado"], [
+            [_esc(c["ciclo"]), _esc(", ".join(c["versiones"]) or "—"),
+             _esc(c["desde"] if c["desde"] == c["hasta"] else f"{c['desde']} a {c['hasta']}"),
+             str(c["casos"]), str(c["pasa"]), str(c["falla"]), str(c["bloqueado"])] for c in m["ciclos"]], num=(3, 4, 5, 6)),
+            _table(["ID", *names], [[_esc(sid), *(_badge(per.get(n)) if per.get(n) else "—" for n in names)]
+                                    for sid, per in m["por_ciclo"].items()])]
+    if bugs:
+        parts += ["<h2>Bugs</h2>", _table(["Bug", "Escenario", "Título", "Severidad", "Estado", "Enlace"], [
+            [_esc(b.get("bug", "")), _esc(b.get("id escenario", "")), _esc(b.get("título", "")), _esc(b.get("severidad", "")),
+             _esc(b.get("estado", "")),
+             (f'<a href="{_esc(b["enlace"])}">{_esc(b["enlace"])}</a>' if re.match(r"^https?://", b.get("enlace", ""), re.I)
+              else _esc(b.get("enlace", "") or "—"))] for b in bugs])]
+    if runs:
+        cols = [c for c in ("fecha", "ciclo", "id", "resultado", "versión", "ejecutado por", "entorno") if c in runs[0]]
+        parts += ["<h2>Ejecuciones</h2>", _table([c.capitalize() for c in cols] + ["Evidencia", "Bug", "Notas"], [
+            [(_badge(RESULTS.get(x.get(c, "").strip().lower(), x.get(c, ""))) if c == "resultado" else _esc(x.get(c, ""))) for c in cols]
+            + [_evidence_links(folder, x.get("evidencia", ""), out.parent), _esc(x.get("bug", "")), _esc(x.get("notas", ""))]
+            for x in runs])]
+    sesiones = parse_sessions(folder)
+    if sesiones:
+        parts.append("<h2>Prueba exploratoria</h2>")
+        for ses in sesiones:
+            parts.append(f"<h3>Sesión {_esc(ses['id'])}: {_inline(ses['objetivo'])}</h3>"
+                         f'<p class="meta">{_esc(ses["fecha"] or "sin fecha")} · {_esc(ses["duracion"] or "sin duración")}</p>')
+            if ses["hallazgos"]:
+                parts.append(_table(["Hallazgo", "Tipo", "Destino"], [
+                    [_inline(h.get("hallazgo", "")), _esc(h.get("tipo", "")), _inline(h.get("destino", ""))] for h in ses["hallazgos"]]))
+    report = folder / "05-reporte.md"
+    if report.exists():
+        text = report.read_text(encoding="utf-8")
+        if MARK_START in text and MARK_END in text:
+            head, rest = text.split(MARK_START, 1)
+            text = head + rest.split(MARK_END, 1)[1]
+        text = re.sub(r"^#\s.*$", "", text, count=1, flags=re.M)          # el título ya está arriba
+        text = re.sub(r"^##\s*M[eé]tricas\s*$", "", text, flags=re.M | re.I)  # las métricas ya están en tablas
+        text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+        # los textos de la plantilla sin completar (<...>) no se exportan
+        text = "\n".join(l for l in text.splitlines() if not re.match(r"^\s*(?:[-*]\s+)?<", l))
+        narrative = markdown_to_html(text)
+        narrative = re.sub(r"<h3>[^<]*</h3>\n?(?=<h3>|\Z)", "", narrative)  # secciones que quedaron vacías
+        if narrative.strip():
+            parts += ['<section class="narrative">', narrative.replace("<h3>", "<h2>").replace("</h3>", "</h2>"), "</section>"]
+    return _page(f"{title} — Reporte de pruebas", "\n".join(parts))
+
+
+def summary_html(s: dict) -> str:
+    order = ("NO APTO", "SIN CASOS", "APTO CON RIESGOS", "APTO")
+    cards = "".join(f'<div class="card"><small>{_esc(v)}</small><strong>{s["por_veredicto"][v]}</strong></div>'
+                    for v in order if v in s["por_veredicto"])
+    rows = []
+    for r in s["filas"]:
+        res, sev = r["resultados"], r["bugs_abiertos_por_severidad"]
+        ciclo = f"{r['ultimo_ciclo']} ({r['ultima_version']})" if r["ultima_version"] else (r["ultimo_ciclo"] or "—")
+        rows.append([_esc(r["historia"]), _esc(r["titulo"]), str(r["casos"]),
+                     _esc(f"{res['Pasa']} / {res['Falla']} / {res['Bloqueado']} / {res['No ejecutado']}"), f"{r['ejecucion_pct']}%",
+                     _esc(f"{r['bugs_abiertos']} ({sev['crítica']}·{sev['alta']}·{sev['media']}·{sev['baja']})"), _esc(ciclo),
+                     _badge(r["veredicto_sugerido"]), _badge(r["veredicto_final"]) + (" aceptado" if r["aceptado"] and r["veredicto_final"] else "")])
+    n = s["historias"]
+    body = [f"<h1>Resumen de pruebas manuales</h1>",
+            f'<p class="meta">{n} {"historia" if n == 1 else "historias"} · carpeta <code>{_esc(Path(s["carpeta"]).name)}</code></p>',
+            f'<div class="verdicts">{cards}</div>' if cards else "",
+            _table(["Historia", "Título", "Casos", "Pasa / Falla / Bloq. / No ej.", "Ejecución", "Bugs abiertos (C·A·M·B)",
+                    "Último ciclo", "Sugerido", "Final"], rows, num=(2, 4)) if rows
+            else "<p>No hay historias (se buscan carpetas con 02-casos.md).</p>"]
+    return _page("Resumen de pruebas manuales", "\n".join(body))
+
+
+def write_html(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
 # --------------------------------------------------------------------------- CLI
 
 def main(argv: list[str] | None = None) -> int:
@@ -724,6 +1043,13 @@ def main(argv: list[str] | None = None) -> int:
     pr.add_argument("carpeta", type=Path)
     pr.add_argument("--ciclo", help="calcular solo con las ejecuciones de este ciclo")
     pr.add_argument("--json", action="store_true")
+    pr.add_argument("--html", type=Path, help="exportar además el reporte a este archivo HTML")
+    pm = sub.add_parser("summary", help="tabla con todas las historias de una carpeta")
+    pm.add_argument("carpeta", type=Path, nargs="?", default=DEFAULT_ROOT, help="carpeta con historias (default: manual/historias)")
+    pm.add_argument("--json", action="store_true")
+    pm.add_argument("--html", type=Path, help="exportar el resumen a este archivo HTML")
+    pm.add_argument("--out", type=Path, help="escribir el resumen en markdown en este archivo")
+    pm.add_argument("--strict", action="store_true", help="salir con 1 si alguna historia queda NO APTO o SIN CASOS")
     a = p.parse_args(argv)
 
     if a.cmd == "new":
@@ -748,8 +1074,29 @@ def main(argv: list[str] | None = None) -> int:
             for i in issues:
                 print(f"  [{i.level}] {i.code} {i.message} {('(' + i.where + ')') if i.where else ''}")
         return 1 if any(i.level == "error" for i in issues) else 0
+    if a.cmd == "summary":
+        s = summary(a.carpeta)
+        if a.html:
+            _guard_secrets(story_folders(a.carpeta))
+        md = summary_markdown(s)
+        if a.out:
+            a.out.parent.mkdir(parents=True, exist_ok=True)
+            a.out.write_text(md + "\n", encoding="utf-8")
+        if a.html:
+            write_html(a.html, summary_html(s))
+        print(json.dumps(s, ensure_ascii=False, indent=2) if a.json else md)
+        if a.html:
+            print(f"HTML: {a.html}", file=sys.stderr)
+        bad = any((r["veredicto_final"] or r["veredicto_sugerido"]) in ("NO APTO", "SIN CASOS") for r in s["filas"])
+        return 1 if a.strict and (bad or not s["filas"]) else 0
+    if a.html:
+        _guard_secrets([a.carpeta])
     m = cmd_report(a.carpeta, a.ciclo)
+    if a.html:
+        write_html(a.html, report_html(a.carpeta, m, a.html))
     print(json.dumps(m, ensure_ascii=False, indent=2) if a.json else metrics_markdown(m))
+    if a.html:
+        print(f"HTML: {a.html}", file=sys.stderr)
     return 0
 
 
