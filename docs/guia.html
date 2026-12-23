@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QA kit de punta a punta</title>
+<meta name="claude:search" content="Guía visual para usar un kit de QA portable de punta a punta: onboarding de repos, extensión de QA para Spec Kit, plantillas de automatización en cuatro lenguajes y prueba manual por historia. Un recorrido interactivo sigue un mismo ID de escenario por cada módulo, con los comandos de cada etapa, una comparación entre módulos y la regla de veredicto compartida.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#070f26);--ink:light-dark(#0b1f4b,#e8ecf7);--soft:light-dark(#4a5878,#a9b4cf);
+--panel:light-dark(#f3f5fa,#0e1a3d);--line:light-dark(#d5dbe8,#24325c);
+--band:#0b1f4b;--bandink:#ffffff;--acc:#e0115f;--accsoft:light-dark(#fde7ef,#3a0c22);
+--code:light-dark(#0b1f4b,#0b1430);--codeink:#e8ecf7}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=dark] { --band:#0b1f4b }
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;font-weight:700;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,38px);margin-bottom:10px}
+h3{font-size:20px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:inherit}
+code,pre{font-family:"Red Hat Mono",ui-monospace,Consolas,monospace}
+code{font-size:.92em;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{font-size:clamp(17px,1.6vw,19px);color:var(--soft);max-width:62ch}
+
+/* cabecera */
+header.band{background:var(--band);color:var(--bandink);padding-bottom:28px}
+header .lead{color:#c9d3ec}
+header code{background:#16306b;color:#fff}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav a{flex:none;text-decoration:none;padding:8px 12px;border-radius:999px;font-weight:500;font-size:15px;color:var(--soft)}
+nav a:hover,nav a:focus-visible{background:var(--panel);color:var(--ink)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+
+/* recorrido interactivo */
+.tour{background:var(--band);color:var(--bandink);padding-top:0}
+.track{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding-top:58px}
+.rail{position:absolute;left:10%;right:10%;top:86px;height:6px;border-radius:3px;background:#2a4285}
+.fill{position:absolute;left:10%;top:86px;height:6px;border-radius:3px;background:var(--acc);transition:width .45s ease}
+.chip{position:absolute;top:8px;transform:translateX(-50%);background:var(--acc);color:#fff;font:500 14px "Red Hat Mono",monospace;padding:6px 10px;border-radius:8px;white-space:nowrap;transition:left .45s ease;box-shadow:0 4px 0 #8f0a3c}
+.chip::after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:var(--acc)}
+.st{position:relative;background:none;border:0;color:inherit;font:inherit;cursor:pointer;display:grid;justify-items:center;gap:8px;padding:6px 2px 10px;border-radius:12px;min-height:44px}
+.st .dot{width:34px;height:34px;border-radius:50%;background:#0b1f4b;border:4px solid #2a4285;display:grid;place-items:center;position:relative;z-index:1;transition:border-color .3s,background .3s}
+.st.done .dot{border-color:var(--acc)}
+.st.on .dot{background:var(--acc);border-color:#fff}
+.st b{font-family:"Red Hat Display",sans-serif;font-size:clamp(14px,1.6vw,18px);text-align:center;line-height:1.15}
+.st span{font-size:13px;color:#a9b8de;text-align:center;line-height:1.3}
+.st:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(16px,3vw,40px);margin-top:24px;background:#fff;color:#0b1f4b;border-radius:16px;padding:clamp(18px,3vw,32px)}
+:root[data-theme=dark] .stage{background:#0e1a3d;color:#e8ecf7}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .stage{background:#0e1a3d;color:#e8ecf7}}
+.stage h3{font-size:clamp(22px,2.6vw,30px)}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:14px 0 0;font-size:15px}
+.facts dt{font-weight:700}
+.facts dd{margin:0}
+.idbox{border-radius:12px;background:var(--code);color:var(--codeink);padding:16px;overflow-x:auto}
+.idbox small{display:block;color:#a9b8de;font-size:13px;margin-bottom:8px}
+.idbox pre{margin:0;font-size:13.5px;line-height:1.6;white-space:pre}
+.idbox mark{background:var(--acc);color:#fff;border-radius:3px;padding:0 2px}
+.ctrl{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.btn{min-height:44px;padding:10px 16px;border-radius:10px;border:2px solid #2a4285;background:transparent;color:inherit;font:500 15px "Red Hat Text",sans-serif;cursor:pointer}
+.btn:hover{border-color:#fff}
+.btn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+@media(max-width:760px){.stage{grid-template-columns:minmax(0,1fr)}.st span{display:none}.chip{font-size:12px;padding:5px 7px}}
+@media(prefers-reduced-motion:reduce){.fill,.chip,.st .dot{transition:none}}
+
+/* secciones */
+section.band{border-top:1px solid var(--line)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:20px}
+.card{background:var(--panel);border-radius:14px;padding:20px}
+.card h3 small{display:block;font:500 14px "Red Hat Text",sans-serif;color:var(--soft);margin-top:4px}
+.card ul{margin:8px 0 0;padding-left:20px}
+.card li{margin-bottom:4px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:16px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:"Red Hat Display",sans-serif;font-size:15px;background:var(--panel)}
+td:first-child{font-weight:700}
+
+/* flujo sdd */
+.flow{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px;align-items:center}
+.flow span{padding:6px 10px;border-radius:8px;background:var(--panel);font-size:14px;font-weight:500}
+.flow span.qa{background:var(--acc);color:#fff}
+.flow i{font-style:normal;color:var(--soft)}
+.steps{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:16px;padding:14px 16px;background:var(--panel);border-radius:12px}
+.steps li b{font-family:"Red Hat Display",sans-serif}
+.steps li em{font-style:normal;color:var(--soft);font-size:14px;display:block}
+@media(max-width:600px){.steps li{grid-template-columns:minmax(0,1fr);gap:4px}}
+
+/* código */
+.code{position:relative;margin-top:14px}
+.code pre{background:var(--code);color:var(--codeink);border-radius:12px;padding:16px;padding-top:44px;margin:0;font-size:13.5px;line-height:1.6;overflow-x:auto}
+.code .cmt{color:#8fa0c9}
+.copy{position:absolute;top:8px;right:8px;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #2a4285;background:#16306b;color:#fff;font:500 13px "Red Hat Text",sans-serif;cursor:pointer}
+.copy:focus-visible{outline:2px solid var(--acc)}
+
+/* integraciones */
+.links{display:grid;gap:10px;margin-top:18px}
+.link{display:grid;grid-template-columns:minmax(0,150px) 34px minmax(0,150px) minmax(0,1fr);gap:12px;align-items:center;padding:12px 16px;background:var(--panel);border-radius:12px}
+.link b{font-family:"Red Hat Display",sans-serif}
+.link .ar{color:var(--acc);font-size:22px;text-align:center}
+@media(max-width:700px){.link{grid-template-columns:auto 26px minmax(0,1fr)}.link p{grid-column:1/-1}}
+.link p{margin:0;font-size:15px}
+
+/* veredicto */
+.verd{display:grid;gap:10px;margin-top:18px}
+.verd div{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px;align-items:center;padding:14px 18px;border-radius:12px;background:var(--panel)}
+.verd div:first-child{background:var(--accsoft)}
+.verd strong{font-family:"Red Hat Display",sans-serif;font-size:19px}
+.verd div:first-child strong{color:var(--acc)}
+@media(max-width:600px){.verd div{grid-template-columns:minmax(0,1fr);gap:2px}}
+.note{font-size:14px;color:var(--soft);margin-top:12px}
+footer.band{background:var(--band);color:#c9d3ec;font-size:15px}
+footer code{background:#16306b;color:#fff}
+
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap">
+    <h1>QA kit de punta a punta</h1>
+    <p class="lead" style="margin-top:14px">Cuatro módulos que se pasan un mismo dato: el ID del escenario. <code>onboarding</code> mapea el sistema, <code>sdd</code> diseña y decide, <code>automation</code> y <code>manual</code> ejecutan, y <code>sdd</code> vuelve a cerrar con un veredicto. Seguí el escenario <code>@US1-S03</code> del ejemplo del kit por cada etapa.</p>
+  </div>
+</header>
+
+<div class="band tour" id="recorrido">
+  <div class="wrap">
+    <div class="track" id="track" role="tablist" aria-label="Etapas del recorrido">
+      <div class="rail"></div><div class="fill" id="fill"></div>
+      <div class="chip" id="chip">@US1-S03</div>
+    </div>
+    <div class="stage" id="stage" role="tabpanel" aria-live="polite"></div>
+    <div class="ctrl">
+      <button class="btn" id="prev" type="button">Etapa anterior</button>
+      <button class="btn pri" id="next" type="button">Etapa siguiente</button>
+    </div>
+  </div>
+</div>
+
+<nav class="scroll" aria-label="Secciones">
+  <a href="#diferencias">Diferencias</a>
+  <a href="#onboarding">onboarding</a>
+  <a href="#sdd">sdd</a>
+  <a href="#automation">automation</a>
+  <a href="#manual">manual</a>
+  <a href="#conexiones">Cómo se conectan</a>
+  <a href="#veredicto">Veredicto</a>
+  <a href="#reglas">Reglas</a>
+</nav>
+
+<section class="band" id="diferencias">
+  <div class="wrap">
+    <h2>Cada módulo responde una pregunta distinta</h2>
+    <p class="lead">No se usan todos a la vez ni con la misma frecuencia: <code>onboarding</code> va una vez por empresa, <code>sdd</code> y <code>manual</code> una vez por historia, y <code>automation</code> se instala una vez por repo y corre en cada cambio.</p>
+    <div class="scroll">
+    <table class="stack">
+      <thead><tr><th>Módulo</th><th>Pregunta que responde</th><th>Cuándo</th><th>Entrada</th><th>Salida</th><th>Cómo trabaja</th></tr></thead>
+      <tbody id="diff"></tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="onboarding">
+  <div class="wrap">
+    <h2>onboarding: entender el sistema antes de probarlo</h2>
+    <p class="lead">Un script recorre los repos sin IA y escribe los datos objetivos. Después el comando <code>/qa-onboard</code> lee lo justo y completa lo que necesita criterio.</p>
+    <div class="grid2">
+      <div class="card"><h3>Lo que detecta el script<small>secciones 1 a 3 del mapa, sin IA</small></h3>
+        <ul>
+          <li>Repos (separa una carpeta con varios repos) y, en un monorepo, cada proyecto.</li>
+          <li>Lenguajes, frameworks de app y de test, y el stack del kit sugerido por lenguaje dominante.</li>
+          <li>Tests por capa (unit / API / E2E), <code>.feature</code> e IDs del kit que ya existan.</li>
+          <li>CI y qué comandos de test corre; contenedores, specs de API, variables de <code>.env.example</code> (solo nombres).</li>
+          <li>Archivos más cambiados y posibles secretos, por nombre y por contenido, sin copiar nunca el valor.</li>
+          <li>Alertas: sin tests, CI sin tests, capas faltantes, proyectos sin tests.</li>
+        </ul></div>
+      <div class="card"><h3>Lo que completa la IA<small>secciones 4 a 8, con <code>/qa-onboard</code></small></h3>
+        <ul>
+          <li>Arquitectura e integraciones.</li>
+          <li>Entornos y cómo correr cada suite.</li>
+          <li>Zonas de riesgo con su motivo y su fuente.</li>
+          <li>Plan inicial de QA, partiendo de los comandos del kit que ya trae la sección 7.</li>
+          <li>Preguntas para el equipo: lo que no surge del código va acá, no se inventa.</li>
+        </ul>
+        <p class="note">Al volver a correrlo sobre la misma carpeta de salida, el mapa muestra qué cambió: repos nuevos, tests ganados por capa, CI y alertas nuevas o resueltas.</p></div>
+    </div>
+    <div class="code"><button class="copy" type="button">Copiar</button><pre><span class="cmt"># una vez: el comando de IA y la ruta del kit</span>
+cp onboarding/commands/qa-onboard.md ~/.claude/commands/
+export QA_KIT_HOME=/ruta/al/qa-kit
+
+<span class="cmt"># solo el inventario (sin IA)</span>
+python $QA_KIT_HOME/onboarding/scripts/qa_onboard.py ~/empresa/repos --out qa-map
+
+<span class="cmt"># inventario + secciones de criterio, desde Claude Code</span>
+/qa-onboard ~/empresa/repos
+
+<span class="cmt"># una semana después: compara solo con el inventory.json anterior de qa-map</span>
+python $QA_KIT_HOME/onboarding/scripts/qa_onboard.py ~/empresa/repos --out qa-map</pre></div>
+  </div>
+</section>
+
+<section class="band" id="sdd">
+  <div class="wrap">
+    <h2>sdd: QA dentro del flujo de Spec Kit</h2>
+    <p class="lead">Es una extensión de GitHub Spec Kit. Suma siete etapas de QA que se enganchan solas al flujo de desarrollo (hooks) y deja todo en <code>specs/&lt;feature&gt;/qa/</code>. Lo que se puede calcular sin criterio lo hace <code>qa_check.py</code>; la IA solo decide lo que necesita juicio.</p>
+    <div class="flow" aria-label="Flujo de Spec Kit con las etapas de QA">
+      <span>specify</span><i>→</i><span class="qa">review</span><i>→</i><span>clarify</span><i>→</i><span class="qa">impact</span><i>→</i><span>plan</span><i>→</i><span class="qa">bdd</span><i>→</i><span>tasks</span><i>→</i><span class="qa">tasks QA</span><i>→</i><span class="qa">gate</span><i>→</i><span>implement</span><i>→</i><span class="qa">verify</span><i>→</i><span class="qa">report</span>
+    </div>
+    <p class="note">En color, las etapas que suma el kit; el resto son de Spec Kit.</p>
+    <ul class="steps" id="sddsteps"></ul>
+    <div class="code"><button class="copy" type="button">Copiar</button><pre><span class="cmt"># en el repo que usa Spec Kit (1.5 o superior)</span>
+specify extension add --dev $QA_KIT_HOME/sdd
+specify extension list     <span class="cmt"># "QA Kit" con 7 comandos y 6 hooks</span>
+
+<span class="cmt"># el validador también sirve solo o en CI</span>
+python $QA_KIT_HOME/sdd/scripts/qa_check.py lint   --qa-dir specs/001-x/qa --spec specs/001-x/spec.md
+python $QA_KIT_HOME/sdd/scripts/qa_check.py verify --qa-dir specs/001-x/qa --results reports/junit.xml --strict
+python $QA_KIT_HOME/sdd/scripts/qa_check.py trace  --qa-dir specs/001-x/qa --spec specs/001-x/spec.md --results reports/junit.xml</pre></div>
+  </div>
+</section>
+
+<section class="band" id="automation">
+  <div class="wrap">
+    <h2>automation: el mismo diseño en cuatro lenguajes</h2>
+    <p class="lead">Elegís el stack del proyecto (el mapa de onboarding lo sugiere) y lo copiás al repo con <code>contracts/</code> al lado. Los cuatro tienen la misma estructura: configuración por variables de entorno, clientes de API, page objects y tests separados por capa, con el ID en el nombre del test.</p>
+    <div class="scroll">
+    <table class="stack">
+      <thead><tr><th>Stack</th><th>Herramientas</th><th>Todo</th><th>Una capa</th><th>Un escenario</th></tr></thead>
+      <tbody id="stacks"></tbody>
+    </table>
+    </div>
+    <div class="grid2">
+      <div class="card"><h3>Lo que trae cada stack</h3><ul>
+        <li>Login una sola vez por corrida: token para API, sesión para E2E.</li>
+        <li>Datos únicos por test, creados por API y borrados al terminar, pase o falle.</li>
+        <li>Validación de contrato contra un esquema JSON compartido por los cuatro.</li>
+        <li>Logs que ocultan <code>Authorization</code>, cookies, claves y tokens.</li>
+      </ul></div>
+      <div class="card"><h3>Configuración</h3><ul>
+        <li>Prioridad: variables de entorno, después <code>.env.&lt;TEST_ENV&gt;</code>, después <code>.env</code>.</li>
+        <li><code>QA_USER</code> y <code>QA_PASSWORD</code> son obligatorias y nunca van en el repo.</li>
+        <li>Los ejemplos corren contra la <code>demo-app</code> local del kit (Node, sin dependencias): reemplazalos por los del repo.</li>
+        <li>El reporte JUnit XML o TRX de la corrida es lo que lee <code>sdd verify</code>.</li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="manual">
+  <div class="wrap">
+    <h2>manual: una carpeta por historia, validada como código</h2>
+    <p class="lead">Lo que se prueba a mano vive en markdown, pero con reglas: el script valida IDs, capas, fechas, evidencia, bugs y credenciales escritas, y calcula métricas y veredicto. Los casos salen de los <code>.feature</code> de sdd, así que el ID es el mismo.</p>
+    <div class="grid2" id="parts"></div>
+    <div class="code"><button class="copy" type="button">Copiar</button><pre><span class="cmt"># crear la historia con los casos de sdd</span>
+python $QA_KIT_HOME/manual/scripts/qa_manual.py new US1 "Posts" --features specs/001-x/qa --root qa/manual
+
+python $QA_KIT_HOME/manual/scripts/qa_manual.py check  qa/manual/US1-posts --features specs/001-x/qa
+python $QA_KIT_HOME/manual/scripts/qa_manual.py sync   qa/manual/US1-posts --features specs/001-x/qa
+python $QA_KIT_HOME/manual/scripts/qa_manual.py report qa/manual/US1-posts --ciclo R2 --html salida/US1.html
+python $QA_KIT_HOME/manual/scripts/qa_manual.py summary qa/manual --strict --html salida/resumen.html</pre></div>
+  </div>
+</section>
+
+<section class="band" id="conexiones">
+  <div class="wrap">
+    <h2>Cómo se conectan</h2>
+    <p class="lead">Ningún módulo copia datos de otro a mano: cada uno lee lo que el anterior dejó escrito.</p>
+    <div class="links" id="links"></div>
+  </div>
+</section>
+
+<section class="band" id="veredicto">
+  <div class="wrap">
+    <h2>Un solo criterio de veredicto</h2>
+    <p class="lead"><code>sdd report</code> y <code>manual report</code> sugieren el veredicto con la misma regla; un test del kit compara las dos en más de 800 combinaciones. El veredicto final lo escribe QA: puede ser más estricto que el sugerido, y si es más permisivo tiene que decir quién lo aceptó.</p>
+    <div class="verd">
+      <div><strong>NO APTO</strong><span>Hay un bug Crítico o Alto abierto, o un escenario de prioridad Alta falla o está bloqueado.</span></div>
+      <div><strong>APTO CON RIESGOS</strong><span>Algo falla, está bloqueado o sin ejecutar, o queda algún bug abierto.</span></div>
+      <div><strong>APTO</strong><span>Todos los escenarios pasan y no hay bugs abiertos.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="reglas">
+  <div class="wrap">
+    <h2>Reglas que valen en todo el kit</h2>
+    <div class="grid2">
+      <div class="card"><h3>Un ID y una capa</h3><p>Cada escenario tiene un ID único <code>@US&lt;n&gt;-S&lt;nn&gt;</code> y se prueba en una sola capa: unit, API o E2E. La capa la decide la Test Strategy, no quien automatiza. <code>qa_check.py lint</code> y <code>qa_manual.py check</code> lo verifican.</p></div>
+      <div class="card"><h3>Sin credenciales en archivos</h3><p>Usuarios y claves van solo en variables de entorno. <code>manual check</code> marca las que encuentre escritas, <code>onboarding</code> las informa sin copiar el valor y las exportaciones a HTML se niegan si hay alguna.</p></div>
+      <div class="card"><h3>Lo determinístico, en scripts</h3><p>Todo lo que se puede calcular (lint, cobertura, tareas, métricas, veredicto sugerido, inventario) lo hace un script de Python sin dependencias. La IA solo completa lo que necesita criterio y no puede aflojar un veredicto.</p></div>
+      <div class="card"><h3>Verificar el kit</h3><p>Desde la raíz del kit:</p>
+        <div class="code" style="margin-top:6px"><button class="copy" type="button">Copiar</button><pre>python -m unittest discover -s sdd/tests
+python -m unittest discover -s manual/tests
+python -m unittest discover -s onboarding/tests</pre></div></div>
+    </div>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">
+    <p style="margin:0">Requisitos: Python 3.10+ para los scripts; Spec Kit para <code>sdd</code>; Node 20+, .NET 10, JDK 21+ o Python con <code>uv</code> según el stack de <code>automation</code>; Node para la demo-app de los ejemplos.</p>
+  </div>
+</footer>
+
+<script>
+{
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const stages = [
+  {k:'onboarding', name:'onboarding', sub:'Mapear el sistema',
+   q:'¿Qué hay, cómo se prueba hoy y por dónde empiezo?',
+   when:'Al llegar a una empresa o equipo nuevo. Se repite cada tanto para ver qué cambió.',
+   does:'Recorre los repos y arma el mapa de QA: stack, tests por capa, CI, riesgos, secretos y los comandos del kit para arrancar.',
+   out:'qa-map/mapa-qa.md e inventory.json',
+   idnote:'El ID todavía no existe. El mapa cuenta los escenarios con ID del kit que ya haya en los repos y sugiere el stack (fila de ejemplo).',
+   id:'| Repo | ... | Unit / API / E2E | CI              | Stack sugerido        |\n| web  | ... | 12 / 0 / 0       | sí, corre tests | typescript-playwright |\n\n- web: tiene frontend (React) y ningún test E2E.'},
+  {k:'sdd', name:'sdd · diseño', sub:'Decidir qué y en qué capa',
+   q:'¿Qué hay que probar de esta historia y en qué capa?',
+   when:'Por cada historia, entre specify e implement.',
+   does:'Revisa la spec, arma la Test Strategy con la Matriz de escenarios, escribe los .feature, suma las tareas de automatización y aprueba (gate) antes de programar.',
+   out:'specs/<feature>/qa/: review.md, strategy.md, features/, gate.md',
+   idnote:'Acá nace el ID, con su capa y su requisito. Es la única fuente de verdad.',
+   id:'strategy.md\n| <m>US1-S03</m> | Agregar y borrar un elemento | e2e | FR-003 | Media |\n\nfeatures/US1-elementos.feature\n@e2e\n  @<m>US1-S03</m> @FR-003\n  Escenario: Agregar y borrar un elemento'},
+  {k:'automation', name:'automation', sub:'Automatizar en su capa',
+   q:'¿El escenario pasa en cada cambio?',
+   when:'Se instala una vez por repo; corre en cada cambio y en CI.',
+   does:'Implementa el escenario en la capa que dijo la Strategy, con el ID en el nombre del test, y deja un reporte JUnit XML o TRX.',
+   out:'Tests por capa y el reporte de la corrida',
+   idnote:'El mismo ID en el test, en cualquiera de los cuatro stacks.',
+   id:"TypeScript\ntest('@<m>US1-S03</m> agregar y borrar un elemento', { tag: '@e2e' }, ...)\n\nC#\n[Fact(DisplayName = \"@<m>US1-S03</m> agregar y borrar un elemento\")]\n\nJava\n@Tag(\"<m>US1-S03</m>\")\n\nPython\n@pytest.mark.scenario(\"<m>US1-S03</m>\")"},
+  {k:'manual', name:'manual', sub:'Probar a mano',
+   q:'¿Qué se probó a mano, con qué evidencia y qué se encontró?',
+   when:'Por historia, para lo que no se automatiza, la regresión manual y la exploración.',
+   does:'Carga los casos desde los .feature, registra cada ejecución por ciclo, los bugs y las sesiones exploratorias; valida todo y calcula el veredicto.',
+   out:'Una carpeta por historia (6 partes) y reportes en markdown o HTML',
+   idnote:'El caso manual y cada ejecución llevan el mismo ID.',
+   id:'02-casos.md\n| <m>US1-S03</m> | Agregar y borrar un elemento | e2e | Media | ... |\n\n03-ejecucion.md\n| 2026-12-20 | R1 | <m>US1-S03</m> | Falla | 0.1.0 | qa-demo | ... | BUG-01 |\n| 2026-12-20 | R1 | <m>US1-S03</m> | Pasa  | 0.1.1 | qa-demo | ... |        |'},
+  {k:'cierre', name:'sdd · cierre', sub:'Verificar y decidir',
+   q:'¿La historia está lista para salir?',
+   when:'Después de implement, y a demanda antes de un release.',
+   does:'Cruza cada escenario con los tests, los resultados y la ejecución manual; arma la trazabilidad por requisito y da el veredicto.',
+   out:'qa/verify.md, qa/trace.md y qa/report.md',
+   idnote:'El requisito queda verificado porque su escenario pasó.',
+   id:'trace.md\n| FR-003 | La UI DEBE permitir agregar y borrar elementos | <m>US1-S03</m> (e2e, OK) | VERIFICADO |\n\nreport.md\nVeredicto sugerido: APTO'}
+];
+
+const track = document.getElementById('track');
+const stage = document.getElementById('stage');
+const fill = document.getElementById('fill');
+const chip = document.getElementById('chip');
+track.insertAdjacentHTML('beforeend', stages.map((s, i) =>
+  `<button class="st" type="button" role="tab" id="t-${s.k}" data-i="${i}" aria-controls="stage"><div class="dot"></div><b>${esc(s.name)}</b><span>${esc(s.sub)}</span></button>`).join(''));
+const btns = [...track.querySelectorAll('.st')];
+let cur = 0;
+
+function show(i) {
+  cur = Math.max(0, Math.min(stages.length - 1, i));
+  const s = stages[cur];
+  btns.forEach((b, j) => { b.classList.toggle('on', j === cur); b.classList.toggle('done', j < cur); b.setAttribute('aria-selected', j === cur); });
+  const pct = 10 + cur * 20;
+  chip.style.left = pct + '%';
+  fill.style.width = (cur * 20) + '%';
+  const idHtml = esc(s.id).replace(/&lt;m&gt;(.*?)&lt;\/m&gt;/g, '<mark>$1</mark>');
+  stage.innerHTML = `<div><h3>${esc(s.q)}</h3>
+    <dl class="facts"><dt>Cuándo</dt><dd>${esc(s.when)}</dd><dt>Qué hace</dt><dd>${esc(s.does)}</dd><dt>Deja</dt><dd>${esc(s.out)}</dd></dl>
+    <p style="margin-top:14px"><a href="#${s.k === 'cierre' ? 'sdd' : s.k}">Ver ${esc(s.name.split(' ·')[0])} en detalle</a></p></div>
+    <div class="idbox"><small>${esc(s.idnote)}</small><pre>${idHtml}</pre></div>`;
+  document.getElementById('prev').disabled = cur === 0;
+  document.getElementById('next').textContent = cur === stages.length - 1 ? 'Volver al inicio' : 'Etapa siguiente';
+}
+track.addEventListener('click', e => { const b = e.target.closest('.st'); if (b) show(+b.dataset.i); });
+track.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { show(cur + (e.key === 'ArrowRight' ? 1 : -1)); btns[cur].focus(); e.preventDefault(); }
+});
+document.getElementById('prev').addEventListener('click', () => show(cur - 1));
+document.getElementById('next').addEventListener('click', () => show(cur === stages.length - 1 ? 0 : cur + 1));
+show(1);
+
+const diff = [
+  ['onboarding', '¿Qué sistema tengo enfrente y por dónde empiezo?', 'Una vez por empresa o equipo; se repite para ver avances', 'Carpetas de repos', 'mapa-qa.md + inventory.json', 'Script determinístico + comando de IA /qa-onboard'],
+  ['sdd', '¿Qué pruebo, en qué capa, y está lista la historia?', 'Por historia, dentro del flujo de Spec Kit', 'spec.md, plan, tasks.md, resultados', 'strategy, .feature, gate, verify, trace, report', '7 comandos de IA con hooks + qa_check.py'],
+  ['automation', '¿El escenario sigue pasando en cada cambio?', 'Se instala una vez por repo; corre siempre', 'Escenarios con ID y capa', 'Tests y reporte JUnit/TRX', 'Código propio del stack elegido'],
+  ['manual', '¿Qué se probó a mano y qué se encontró?', 'Por historia y por ciclo de regresión', 'Los .feature de sdd', 'Casos, ejecuciones, bugs, exploratoria, reporte, HTML', 'Markdown + qa_manual.py']
+];
+document.getElementById('diff').innerHTML = diff.map(r => `<tr>${r.map((c, i) => `<td>${i === 0 ? `<code>${esc(c)}</code>` : esc(c)}</td>`).join('')}</tr>`).join('');
+
+const sdd = [
+  ['review', 'después de specify', 'Marca lo que no se puede probar en la spec (criterios vagos, requisitos sin escenario, casos borde) y deja preguntas para clarify.', 'qa/review.md'],
+  ['impact', 'antes de plan', 'Arma la Test Strategy: impacto, enfoque por capa y la Matriz de escenarios con ID, capa única, requisitos y prioridad.', 'qa/strategy.md'],
+  ['bdd', 'después de plan', 'Escribe los escenarios Gherkin con su ID, su capa y sus requisitos.', 'qa/features/*.feature'],
+  ['tasks', 'después de tasks', 'Agrega a tasks.md una tarea por escenario, sin duplicar, para que implement también escriba los tests.', 'tasks.md'],
+  ['gate', 'antes de implement (obligatorio)', 'Corre el lint y aprueba o bloquea la historia.', 'qa/gate.md'],
+  ['verify', 'después de implement', 'Cruza cada escenario con su test, el resultado y la ejecución manual; arma la trazabilidad por requisito.', 'qa/verify.md, qa/trace.md'],
+  ['report', 'a demanda', 'Da el veredicto con sus motivos y los criterios de salida.', 'qa/report.md']
+];
+document.getElementById('sddsteps').innerHTML = sdd.map(s =>
+  `<li><div><b>/speckit-qa-${esc(s[0])}</b><em>${esc(s[1])}</em></div><div>${esc(s[2])} <code>${esc(s[3])}</code></div></li>`).join('');
+
+const stacks = [
+  ['typescript-playwright', 'Playwright', 'npm test', 'npm run test:api', 'npm run test:id -- @US1-S03'],
+  ['csharp-xunit-playwright', 'xUnit + Playwright', 'dotnet test', '--filter "Layer=api"', '--filter "Scenario=US1-S03"'],
+  ['java-restassured-selenium', 'JUnit + REST Assured + Selenium', './mvnw test', '-Dgroups=api', '-Dgroups=US1-S03'],
+  ['python-pytest', 'pytest + Playwright', 'uv run pytest', '-m api', '--scenario US1-S03']
+];
+document.getElementById('stacks').innerHTML = stacks.map(r =>
+  `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td>${r.slice(2).map(c => `<td><code>${esc(c)}</code></td>`).join('')}</tr>`).join('');
+
+const parts = [
+  ['01-analisis.md', 'Alcance, criterios, riesgos, entorno, datos y preguntas.'],
+  ['02-casos.md', 'Un caso por escenario con su ID y su capa; sync lo mantiene igual a sdd.'],
+  ['03-ejecucion.md', 'Una fila por ejecución con ciclo, versión, quién, evidencia y bug. Cuenta la última.'],
+  ['04-bugs.md', 'Índice de bugs con severidad y estado, ligados al escenario.'],
+  ['05-reporte.md', 'Métricas calculadas por el script; resumen y veredicto final escritos por QA.'],
+  ['06-exploratoria.md', 'Sesiones con objetivo y tiempo; cada hallazgo termina en un bug, un escenario nuevo o una pregunta.']
+];
+document.getElementById('parts').innerHTML = parts.map(p => `<div class="card"><h3><code>${esc(p[0])}</code></h3><p style="margin:0">${esc(p[1])}</p></div>`).join('');
+
+const links = [
+  ['onboarding', 'automation', 'El mapa sugiere el stack por lenguaje dominante y trae los comandos para copiarlo al repo con contracts/.'],
+  ['sdd', 'automation', 'tasks agrega una tarea por escenario; el test lleva el ID y la capa que dijo la Strategy.'],
+  ['sdd', 'manual', 'qa_manual new y sync cargan los casos desde los .feature; check --features avisa si se desincronizan.'],
+  ['automation', 'sdd', 'verify lee el reporte JUnit XML o TRX y busca cada ID en el código de los tests.'],
+  ['manual', 'sdd', 'verify, trace y report con --manual suman la ejecución manual y los bugs de 04-bugs.md.'],
+  ['manual', 'sdd', 'La exploración propone escenarios nuevos con ID para sumar a la Strategy con impact.']
+];
+document.getElementById('links').innerHTML = links.map(l =>
+  `<div class="link"><b>${esc(l[0])}</b><span class="ar" aria-hidden="true">→</span><b>${esc(l[1])}</b><p>${esc(l[2])}</p></div>`).join('');
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('.copy');
+  if (!b) return;
+  const pre = b.parentElement.querySelector('pre');
+  try { await navigator.clipboard.writeText(pre.innerText); b.textContent = 'Copiado'; }
+  catch { b.textContent = 'No se pudo copiar'; }
+  setTimeout(() => { b.textContent = 'Copiar'; }, 1600);
+});
+}
+</script>
+</body>
+</html>

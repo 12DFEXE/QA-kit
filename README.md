@@ -3,6 +3,9 @@
 Kit portable de QA para llevar de un proyecto a otro: onboarding en empresas nuevas, diseño de pruebas guiado por
 especificaciones, prueba manual por historia y plantillas de automatización en 4 stacks.
 
+Para ver el recorrido completo y en qué se diferencia cada módulo, abrí [docs/guia.html](docs/guia.html) en el navegador
+(descargalo o cloná el repo: GitHub muestra el código del HTML, no la página).
+
 ## Contenido
 
 | Carpeta | Para qué sirve | Herramienta principal |
