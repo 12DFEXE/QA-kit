@@ -383,10 +383,13 @@ class FollowUpTests(unittest.TestCase):
         self.assertTrue((kit / "manual" / "scripts" / "qa_manual.py").exists())
         _, md = self.run_map()
         cmds = md.split("### Para arrancar (comandos del kit)", 1)[1]
-        self.assertIn('cp -r "$QA_KIT_HOME/automation/typescript-playwright"', cmds)
-        self.assertIn("/web/qa/contracts", cmds)
         self.assertIn('specify extension add --dev "$QA_KIT_HOME/sdd"', cmds)
         self.assertIn("qa_manual.py\" new US1", cmds)
+        # sin tests: se copia el stack con contracts/ al lado
+        bare = {"nombre": "web", "ruta": "/r/web", "lenguajes": {"TypeScript": 5}}
+        text = "\n".join(qa_onboard.start_commands([bare]))
+        self.assertIn('cp -r "$QA_KIT_HOME/automation/typescript-playwright" "/r/web/qa/typescript-playwright"', text)
+        self.assertIn("/r/web/qa/contracts", text)
         self.assertLess(md.index("## 7. Plan inicial"), md.index("### Para arrancar"))
         self.assertLess(md.index("### Para arrancar"), md.index("## 8. Preguntas"))
 
@@ -399,6 +402,53 @@ class FollowUpTests(unittest.TestCase):
         self.assertIn('"/r/mono/apps/web/qa/typescript-playwright"', text)
         self.assertIn("**mono/svc/api** · stack `a definir`", text)
         self.assertIn("# stack a definir", text)
+
+
+class ExistingAutomationTests(unittest.TestCase):
+    """¿El repo ya tiene automatización? Entonces no se sugiere copiar un stack del kit."""
+
+    @staticmethod
+    def repo(name, tests=0, app=("express",), langs=None, junit="no detectado", **kw):
+        return {"nombre": name, "ruta": f"/r/{name}", "lenguajes": langs or {"TypeScript": 10}, "frameworks_app": list(app),
+                "frameworks_test": ["Playwright"] if tests else [], "archivos_de_test": tests,
+                "tests_por_capa": {"unit": 0, "api": 0, "e2e": tests}, "reporte_junit": {"estado": junit, "donde": []}, **kw}
+
+    def test_existing_tests_are_used_and_no_stack_is_copied(self):
+        r = self.repo("web", tests=12, junit="configurado")
+        text = "\n".join(qa_onboard.start_commands([r]))
+        self.assertIn("**web** · automatización existente", text)
+        self.assertIn("los casos nuevos van ahí", text)
+        self.assertNotIn("cp -r", text)
+        section = "\n".join(qa_onboard.automation_section([r]))
+        self.assertIn("| web | tiene automatización (12 archivos de test; Playwright) | configurado | usar ese proyecto", section)
+
+    def test_without_tests_the_stack_is_copied(self):
+        section = "\n".join(qa_onboard.automation_section([self.repo("api")]))
+        self.assertIn("| api | sin automatización | — | copiar el stack `typescript-playwright`", section)
+
+    def test_separate_test_repo_is_pointed_out(self):
+        app = self.repo("reservas")
+        e2e = self.repo("reservas-e2e", tests=40, app=(), langs={"TypeScript": 45})
+        self.assertEqual(qa_onboard.test_repos([app, e2e]), ["reservas-e2e"])
+        section = "\n".join(qa_onboard.automation_section([app, e2e]))
+        self.assertIn("| reservas | sin tests propios | — | si sus tests viven en `reservas-e2e`, usar ese repo", section)
+        self.assertIn("Repos que son solo de tests: `reservas-e2e`", section)
+        text = "\n".join(qa_onboard.start_commands([app, e2e]))
+        self.assertIn("# si los tests de este repo viven en un repo de tests aparte", text)
+
+    def test_tests_without_junit_report_raise_an_alert(self):
+        keys = [k for k, _ in qa_onboard.repo_alerts(self.repo("web", tests=3))]
+        self.assertIn("sin-reporte-junit", keys)
+        keys = [k for k, _ in qa_onboard.repo_alerts(self.repo("web", tests=3, junit="configurado"))]
+        self.assertNotIn("sin-reporte-junit", keys)
+
+    def test_junit_report_detection(self):
+        self.assertEqual(qa_onboard.junit_report(["playwright.config.ts"], [], [])["estado"], "configurado")
+        self.assertEqual(qa_onboard.junit_report([], ["JUnit 5"], [])["estado"], "por defecto (Maven/Gradle)")
+        self.assertEqual(qa_onboard.junit_report([], [], ["mvnw -B verify"])["estado"], "por defecto (Maven/Gradle)")
+        self.assertEqual(qa_onboard.junit_report([], ["Jest"], ["npm test"])["estado"], "no detectado")
+        self.assertTrue(qa_onboard.REPORT_HINT.search('reporter: [["junit", { outputFile: "r.xml" }]]'))
+        self.assertTrue(qa_onboard.REPORT_HINT.search("dotnet test --logger trx"))
 
 
 if __name__ == "__main__":

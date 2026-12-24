@@ -19,9 +19,24 @@ Para ver el recorrido completo y en qué se diferencia cada módulo, abrí [docs
 
 1. **onboarding**: `qa_onboard.py <repos>` + `/qa-onboard` → `qa-map/mapa-qa.md`, con el sistema, los riesgos, el stack sugerido y los comandos del kit para arrancar en cada repo. Al volver a correrlo, el mapa muestra qué cambió.
 2. **sdd**: por cada historia, `/speckit-qa-review` revisa la spec, `/speckit-qa-impact` arma la Test Strategy, `/speckit-qa-bdd` escribe los escenarios, `/speckit-qa-tasks` suma las tareas de automatización y `/speckit-qa-gate` aprueba la historia antes de implementar.
-3. **automation**: automatizar los escenarios en su capa, con el stack del proyecto. El ID va en el nombre del test.
+3. **automatizar**: escribir los tests de cada escenario en su capa, en el proyecto de tests que ya tenga el repo o, si no hay ninguno, en un stack de `automation/` (ver «¿Tu empresa ya tiene automatización?»). El ID va en el nombre del test.
 4. **manual**: `qa_manual.py new --features specs/<feature>/qa` para lo que se prueba a mano. Después `check` y `report`; `summary` junta todas las historias y `--html` exporta para compartir.
 5. **sdd verify y report**: `/speckit-qa-verify` cruza cada escenario con los tests y los resultados; `/speckit-qa-report` cierra la historia con un veredicto (APTO, APTO CON RIESGOS o NO APTO).
+
+## ¿Tu empresa ya tiene automatización?
+
+`automation/` no es obligatorio: es la base de un proyecto de tests para cuando no hay ninguno. `sdd` solo necesita que cada test
+lleve el ID del escenario en el nombre (`US4-S01`) y que la suite deje un reporte JUnit XML o TRX, que es lo que lee `verify`.
+
+| Situación | Dónde se escriben los tests de cada historia | Qué se usa del kit |
+|---|---|---|
+| **Ya hay un repo o proyecto de tests** que funciona (por ejemplo, un repo de E2E en Bitbucket que corre en Jenkins) | En ese repo, con su lenguaje y su framework, al lado de los tests que ya existen | `onboarding`, `sdd` y `manual`. `automation` no se usa |
+| **No hay tests**, o los que hay no sirven de base | En el stack de `automation/` del lenguaje del equipo, copiado al repo (carpeta `qa/`) o subido como repo de tests nuevo | Los 4 módulos |
+
+En los dos casos el circuito de cada historia es el mismo: `sdd` diseña los escenarios, los tests se escriben con el ID en el nombre, el CI los corre,
+lo manual se registra en `manual/` y `sdd verify` y `report` cierran con el veredicto. Los tests que ya existían no se tocan: `sdd` solo sigue los que tienen ID.
+
+`onboarding` lo responde por repo en la sección **«¿Ya hay automatización?»** del mapa: si hay proyecto de tests, si deja reporte JUnit/TRX y qué hacer.
 
 ## Regla clave
 

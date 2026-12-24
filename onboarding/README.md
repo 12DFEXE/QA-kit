@@ -30,7 +30,9 @@ Genera `inventory.json` y `mapa-qa.md` (con tabla de repos, alertas, detalle y s
 
 **Seguimiento:** si en la carpeta de salida ya hay un `inventory.json`, el mapa nuevo se compara con ese (o con el que se pase en `--anterior`) y suma la sección "Cambios desde el inventario anterior": repos nuevos o que ya no están, tests ganados o perdidos por capa, cambios en el CI y en lo que corre, alertas nuevas y resueltas. Las alertas se comparan por su clave (por ejemplo, el archivo de un secreto), así que mover una línea no cuenta como alerta nueva. Con `--sin-comparar` no compara. Sirve para repetirlo cada semana y ver cómo avanza la cobertura.
 
-**Para arrancar:** la sección 7 trae, por repo (y por proyecto en un monorepo), los comandos del kit: copiar el stack sugerido de `automation/` junto con `contracts/` a `<repo>/qa/`, crear el `.env` desde `.env.example`, instalar la extensión `sdd` y crear la primera historia de `manual/`. Usan `$QA_KIT_HOME`. Qué hacer primero lo decide QA (o `/qa-onboard`).
+**¿Ya hay automatización?:** en la sección 1, una tabla dice por repo (y por proyecto) si ya tiene proyecto de tests y con qué framework, si deja reporte JUnit XML o TRX (lo que lee `sdd verify`) y qué hacer: usar ese proyecto o copiar un stack de `automation/`. Señala también los repos que son solo de tests (por ejemplo, un repo de E2E aparte). Si hay tests pero no se encuentra el reporte, va a las alertas.
+
+**Para arrancar:** la sección 7 trae, por repo (y por proyecto en un monorepo), los comandos del kit: donde no hay automatización, copiar el stack sugerido de `automation/` junto con `contracts/` a `<repo>/qa/`, crear el `.env` desde `.env.example`, instalar la extensión `sdd` y crear la primera historia de `manual/`. Usan `$QA_KIT_HOME`. Qué hacer primero lo decide QA (o `/qa-onboard`).
 
 ## 2. Comando de IA `/qa-onboard`
 

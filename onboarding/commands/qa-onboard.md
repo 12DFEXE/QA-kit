@@ -45,7 +45,7 @@ Reemplazá cada marcador `<...>` de las secciones 4 a 8:
 4. **Arquitectura e integraciones:** qué servicio llama a cuál, datos, colas y terceros. Si ayuda, sumá un diagrama Mermaid corto.
 5. **Entornos y cómo correr los tests:** entornos que aparecen en CI y el comando exacto para correr cada suite.
 6. **Zonas de riesgo:** dinero, autenticación y permisos, datos personales, integraciones externas y hotspots de cambios. Cada una con su motivo y su fuente (archivo).
-7. **Plan inicial de QA:** reemplazá solo el marcador; la subsección "Para arrancar (comandos del kit)" la genera el script y se conserva. Por repo (y por proyecto en un monorepo), qué capa falta (unit, API o E2E; partí de las alertas de capa faltante del mapa), qué stack de `automation/` del kit conviene (empezá por el sugerido en la tabla) y qué 2 o 3 flujos cubrir primero con `sdd/` y `manual/`.
+7. **Plan inicial de QA:** reemplazá solo el marcador; la subsección "Para arrancar (comandos del kit)" la genera el script y se conserva. Por repo (y por proyecto en un monorepo), qué capa falta (unit, API o E2E; partí de las alertas de capa faltante del mapa), qué stack de `automation/` del kit conviene (empezá por el sugerido en la tabla) y qué 2 o 3 flujos cubrir primero con `sdd/` y `manual/`. Donde `reporte_junit` y la tabla «¿Ya hay automatización?» muestran un proyecto de tests existente, el plan usa ese proyecto: no recomiendes copiar un stack del kit ahí.
 8. **Preguntas para el equipo:** lo que no se pudo deducir del código (accesos, datos de prueba, ambientes, ownership).
 
 ## Reglas

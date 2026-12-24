@@ -363,6 +363,7 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
     ci_commands: set[str] = set()
     manifest_deps: dict[str, set[str]] = {}   # carpeta del manifiesto → dependencias
     files: list[tuple[str, str | None, str | None]] = []  # (ruta, lenguaje, capa si es test)
+    report_hints: set[str] = set()  # archivos que configuran un reporte JUnit XML o TRX
 
     for f in walk(repo, state):
         rel = f.relative_to(repo).as_posix()
@@ -405,6 +406,8 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
                     continue
                 ci_commands.update(re.sub(r"\s+", " ", m.group(1).strip()) for m in CI_TEST_CMD.finditer(line))
         files.append((rel, lang, layer))
+        if (is_ci or REPORT_CONFIG.match(name) or f.suffix in (".csproj", ".runsettings")) and REPORT_HINT.search(read(f)):
+            report_hints.add(rel)
         if name.startswith("Dockerfile") or re.match(r"^(docker-)?compose.*\.ya?ml$", name) or name == "Chart.yaml":
             containers.append(rel)
         elif f.suffix == ".tf":
@@ -433,6 +436,7 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
         "ids_del_kit": len(kit_ids),
         "ci": sorted(set(ci)),
         "ci_corre_tests": sorted(ci_commands)[:15],
+        "reporte_junit": junit_report(sorted(report_hints), test, sorted(ci_commands)),
         "proyectos": projects(manifest_deps, files),
         "contenedores_infra": sorted(containers)[:20],
         "specs_api": sorted(api_specs)[:20],
@@ -478,6 +482,43 @@ STACK_BY_LANG = (
 )
 
 
+# archivos donde suele configurarse el reporte de resultados
+REPORT_CONFIG = re.compile(r"^(package\.json|(playwright|jest|vitest|cypress|wdio)\.conf(ig)?\.[cm]?[jt]s|pytest\.ini|pyproject\.toml|"
+                           r"setup\.cfg|tox\.ini|pom\.xml|build\.gradle(\.kts)?|Directory\.Build\.props)$")
+REPORT_HINT = re.compile(r"(?i)junit|--logger[\s=\"']*trx|\btrx\b")
+JAVA_BUILD_TOOLS = {"JUnit", "JUnit 5", "TestNG"}  # Maven Surefire y Gradle dejan JUnit XML sin configurar nada
+
+
+def junit_report(hints: list[str], test_frameworks: list[str], ci_commands: list[str]) -> dict:
+    """¿Los tests dejan un reporte JUnit XML o TRX, que es lo que lee `sdd verify`?"""
+    if hints:
+        return {"estado": "configurado", "donde": hints[:5]}
+    if JAVA_BUILD_TOOLS & set(test_frameworks) or any(c.split()[0].endswith(("mvn", "mvnw", "gradle", "gradlew")) for c in ci_commands if c):
+        return {"estado": "por defecto (Maven/Gradle)", "donde": []}
+    return {"estado": "no detectado", "donde": []}
+
+
+def test_repos(repos: list[dict]) -> list[str]:
+    """Repos que son solo de tests: tienen tests y ningún framework de aplicación (p. ej. un repo de E2E aparte)."""
+    return [r["nombre"] for r in map(normalize, repos) if r["archivos_de_test"] and not r["frameworks_app"]
+            and sum(r["tests_por_capa"].values()) >= max(1, sum(r["lenguajes"].values()) // 2)]
+
+
+def automation_plan(target: dict, stack: str, others: list[str]) -> tuple[str, str]:
+    """(situación, qué hacer) para un repo o proyecto: usar su automatización o copiar un stack del kit."""
+    tests = sum((target.get("tests_por_capa") or {}).values())
+    fw = ", ".join(target.get("frameworks_test") or []) or "framework no identificado"
+    if tests:
+        return (f"tiene automatización ({tests} archivos de test; {fw})",
+                "usar ese proyecto: los casos nuevos van ahí, con el ID `@US<n>-S<nn>` en el nombre del test. No copiar un stack del kit.")
+    if others:
+        where = ", ".join(f"`{o}`" for o in others)
+        return ("sin tests propios", f"si sus tests viven en {where}, usar ese repo. Si no, copiar el stack `{stack}` del kit.")
+    if stack in STACK_DIRS:
+        return ("sin automatización", f"copiar el stack `{stack}` del kit y subirlo como repo de tests (o como carpeta `qa/` del repo).")
+    return ("sin automatización", "el lenguaje no tiene stack propio en el kit: para API sirve cualquiera de los 4.")
+
+
 def suggest_stack(r: dict) -> str:
     """El stack del lenguaje dominante (por cantidad de archivos); un archivo suelto de otro lenguaje no decide."""
     langs = r["lenguajes"]
@@ -512,6 +553,8 @@ def repo_alerts(r: dict) -> list[tuple[str, str]]:
     elif not r["ci_corre_tests"]:
         out.append(("ci-sin-tests", "el CI no corre ningún test (no se encontró `npm test`, `dotnet test`, `mvn test`, "
                                     "`pytest`, `playwright test` ni similares; pueden estar en un script aparte: confirmarlo)."))
+    if sum(r["tests_por_capa"].values()) and r["reporte_junit"]["estado"] == "no detectado":
+        out.append(("sin-reporte-junit", "tiene tests pero no se encontró un reporte JUnit XML o TRX configurado (lo necesita `sdd verify`): confirmarlo."))
     for gap in layer_gaps(r):
         out.append((f"capa:{gap}", f"{gap}."))
     for pr in r["proyectos"]:
@@ -539,7 +582,8 @@ def repo_alerts(r: dict) -> list[tuple[str, str]]:
 
 DEFAULTS = {"archivos_de_test": 0, "ci": [], "ci_corre_tests": [], "proyectos": [], "readme": True, "git": {},
             "posibles_secretos_versionados": [], "posibles_secretos_en_contenido": [], "recortado": False,
-            "frameworks_app": [], "frameworks_test": [], "specs_api": [], "lenguajes": {}, "tests_por_capa": None}
+            "frameworks_app": [], "frameworks_test": [], "specs_api": [], "lenguajes": {}, "tests_por_capa": None,
+            "reporte_junit": {"estado": "no detectado", "donde": []}}
 
 
 def normalize(r: dict) -> dict:
@@ -591,27 +635,61 @@ def compare(previous: dict, repos: list[dict]) -> list[str]:
 STACK_DIRS = ("typescript-playwright", "csharp-xunit-playwright", "java-restassured-selenium", "python-pytest")
 
 
+def targets(repos: list[dict]) -> list[tuple[dict, str, Path, dict, str]]:
+    """(repo, etiqueta, ruta, repo o proyecto, stack sugerido) por cada repo, o por cada proyecto de un monorepo."""
+    out = []
+    for r in map(normalize, repos):
+        if r["proyectos"]:
+            out += [(r, f"{r['nombre']}/{pr['carpeta']}", Path(r["ruta"]) / pr["carpeta"], pr, pr["stack_sugerido"]) for pr in r["proyectos"]]
+        else:
+            out.append((r, r["nombre"], Path(r["ruta"]), r, suggest_stack(r)))
+    return out
+
+
+def automation_section(repos: list[dict]) -> list[str]:
+    """Sección que responde, por repo, si ya hay automatización o hay que copiar un stack del kit."""
+    tr = test_repos(repos)
+    lines = ["### ¿Ya hay automatización?", "",
+             "Si un repo ya tiene su proyecto de tests, los casos nuevos se escriben ahí y no se copia ningún stack del kit. "
+             "`sdd verify` solo necesita que cada test lleve el ID `@US<n>-S<nn>` en el nombre y que la suite deje un reporte JUnit XML o TRX.", "",
+             "| Repo / proyecto | Situación | Reporte JUnit/TRX | Qué hacer |", "|---|---|---|---|"]
+    for r, label, _, target, stack in targets(repos):
+        others = [] if r["nombre"] in tr else [t for t in tr if t != r["nombre"]]
+        situation, todo = automation_plan(target, stack, others)
+        rep_cell = r["reporte_junit"]["estado"] if sum((target.get("tests_por_capa") or {}).values()) else "—"
+        lines.append(f"| {_cell(label)} | {situation} | {rep_cell} | {todo} |")
+    if tr:
+        lines += ["", f"Repos que son solo de tests: {', '.join(f'`{t}`' for t in tr)}. Confirmar con el equipo qué aplicación prueba cada uno."]
+    return lines + [""]
+
+
 def start_commands(repos: list[dict]) -> list[str]:
     """Comandos del kit para arrancar en cada repo (y en cada proyecto de un monorepo). Las prioridades las decide QA."""
     lines = ["### Para arrancar (comandos del kit)", "",
              f"Con `QA_KIT_HOME` apuntando al kit (en esta máquina: `{Path(__file__).resolve().parents[2]}`). "
+             "Un stack del kit se copia solo donde no hay automatización (ver «¿Ya hay automatización?» en la sección 1). "
              "Los stacks traen tests de ejemplo contra la demo-app del kit: reemplazalos por los del repo. "
              "En el `.gitignore` del repo tienen que estar `.env` y `.env.*` (salvo `.env.example`): las credenciales van solo en variables de entorno.", ""]
-    for r in repos:
-        targets = [(f"{r['nombre']}/{pr['carpeta']}", Path(r["ruta"]) / pr["carpeta"], pr["stack_sugerido"]) for pr in r["proyectos"]] \
-            or [(r["nombre"], Path(r["ruta"]), suggest_stack(r))]
-        for label, path, stack in targets:
-            dest = path.as_posix()
-            lines += [f"**{label}** · stack `{stack}`", "", "```bash"]
-            if stack in STACK_DIRS:
-                lines += [f'cp -r "$QA_KIT_HOME/automation/{stack}" "{dest}/qa/{stack}"',
-                          f'cp -r "$QA_KIT_HOME/automation/contracts" "{dest}/qa/contracts"   # los stacks buscan <stack>/../contracts',
-                          f'cp "{dest}/qa/{stack}/.env.example" "{dest}/qa/{stack}/.env"   # completar QA_USER / QA_PASSWORD; no se commitea']
-            else:
-                lines.append("# stack a definir: el lenguaje del repo no tiene stack propio en el kit; para API sirve cualquiera de los 4")
-            lines += [f'cd "{dest}" && specify extension add --dev "$QA_KIT_HOME/sdd"   # si el repo usa Spec Kit',
-                      f'python "$QA_KIT_HOME/manual/scripts/qa_manual.py" new US1 "<primera historia>" --root "{dest}/qa/manual"',
-                      "```", ""]
+    tr = test_repos(repos)
+    for r, label, path, target, stack in targets(repos):
+        dest = path.as_posix()
+        has_tests = sum((target.get("tests_por_capa") or {}).values()) > 0
+        lines += [f"**{label}** · " + ("automatización existente" if has_tests else f"stack `{stack}`"), "", "```bash"]
+        if has_tests:
+            lines.append("# ya tiene proyecto de tests: los casos nuevos van ahí, con el ID @US<n>-S<nn> en el nombre (no copiar un stack)")
+            if r["reporte_junit"]["estado"] == "no detectado":
+                lines.append("# configurar la suite para que deje un reporte JUnit XML o TRX: es lo que lee sdd verify")
+        elif stack in STACK_DIRS:
+            if r["nombre"] not in tr and [t for t in tr if t != r["nombre"]]:
+                lines.append("# si los tests de este repo viven en un repo de tests aparte, usá ese y salteá estas 3 líneas")
+            lines += [f'cp -r "$QA_KIT_HOME/automation/{stack}" "{dest}/qa/{stack}"',
+                      f'cp -r "$QA_KIT_HOME/automation/contracts" "{dest}/qa/contracts"   # los stacks buscan <stack>/../contracts',
+                      f'cp "{dest}/qa/{stack}/.env.example" "{dest}/qa/{stack}/.env"   # completar QA_USER / QA_PASSWORD; no se commitea']
+        else:
+            lines.append("# stack a definir: el lenguaje del repo no tiene stack propio en el kit; para API sirve cualquiera de los 4")
+        lines += [f'cd "{dest}" && specify extension add --dev "$QA_KIT_HOME/sdd"   # si el repo usa Spec Kit',
+                  f'python "$QA_KIT_HOME/manual/scripts/qa_manual.py" new US1 "<primera historia>" --root "{dest}/qa/manual"',
+                  "```", ""]
     return lines
 
 
@@ -633,12 +711,13 @@ def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None =
             f"| {_cell(r['nombre'])} | {langs} | {', '.join(r['frameworks_app']) or '—'} | {', '.join(r['frameworks_test']) or '—'} | "
             f"{r['archivos_de_test']} | {r['tests_por_capa']['unit']} / {r['tests_por_capa']['api']} / {r['tests_por_capa']['e2e']} | "
             f"{ci_cell(r)} | {len(r['specs_api']) or '—'} | "
-            f"{'sí' if r['contenedores_infra'] else '—'} | `{suggest_stack(r)}` |"
+            f"{'sí' if r['contenedores_infra'] else '—'} | {'usar el existente' if r['archivos_de_test'] else f'`{suggest_stack(r)}`'} |"
         )
 
+    lines += ["", *automation_section(repos)]
     alerts = [f"- **{r['nombre']}**{'' if text.startswith(' · ') else ': '}{text}" for r in repos for _, text in repo_alerts(r)]
     alerts += [f"- {w}" for w in (warnings or [])]
-    lines += ["", "## 2. Alertas", "", *(alerts or ["Sin alertas."])]
+    lines += ["## 2. Alertas", "", *(alerts or ["Sin alertas."])]
     if previous is not None:
         lines += ["", f"### Cambios desde el inventario anterior ({str(previous.get('generado', '—'))[:10]})", "", *compare(previous, repos)]
 
@@ -690,7 +769,7 @@ def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None =
         "",
         "## 7. Plan inicial de QA (IA)",
         "",
-        "<Por repo: capa que falta, stack del kit a usar, primeras historias a cubrir con sdd/ y manual/.>",
+        "<Por repo: capa que falta, proyecto de tests a usar (el existente o un stack del kit), primeras historias a cubrir con sdd/ y manual/.>",
         "",
         *start_commands(repos),
         "## 8. Preguntas para el equipo (IA)",

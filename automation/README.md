@@ -1,5 +1,7 @@
 # automation — Plantillas de automatización
 
+**Solo hace falta si el repo no tiene automatización.** Si ya hay un proyecto de tests, los casos nuevos se escriben ahí con el ID en el nombre y este módulo no se usa (ver «¿Tu empresa ya tiene automatización?» en el [README raíz](../README.md)).
+
 Una plantilla por stack, más la [demo-app](demo-app/) contra la que corren y los [contratos](contracts/) que comparten. Las cuatro implementan los mismos escenarios de ejemplo con la misma estructura:
 config por variables de entorno → clientes de API → page objects → tests separados por capa.
 
