@@ -23,6 +23,7 @@ Tené en cuenta la entrada del usuario (si no está vacía): puede acotar el alc
      - `unit` → reglas, cálculos y validaciones sin I/O.
      - `api` → contratos, códigos de estado, permisos, persistencia vista desde la API.
      - `e2e` → recorridos del usuario que dependen de la UI integrada. Usar con moderación.
+     - `perf` → tiempo de respuesta, throughput o errores bajo carga, cuando la spec tiene un requisito de rendimiento. El título dice el umbral con su número y la carga (por ejemplo `p95 < 500 ms y errores < 1 % con 20 usuarios`): sin número es error `E023`. Si la spec pide rendimiento sin un número, va como pregunta abierta, no como escenario.
    - Un mismo comportamiento **no** se repite en dos capas. Si parece necesario, son dos escenarios distintos con dos IDs y dos comportamientos distintos.
    - **Requisitos:** los `FR-###` que cubre, solo los que existen en `spec.md`. Todo `FR-###` de `spec.md` debe quedar cubierto por al menos un escenario.
    - **Prioridad:** `Alta`, `Media` o `Baja` (otro valor es error `E014`).

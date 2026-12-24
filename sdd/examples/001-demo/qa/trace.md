@@ -1,10 +1,10 @@
 # Trazabilidad — 001-demo
 
-> Generado por `speckit.qa.verify` (`qa_check.py trace`) con los resultados de `automation/python-pytest` y la ejecución manual de `manual/examples/US1-demo-de-posts-y-elementos`.
+> Generado por `speckit.qa.verify` (`qa_check.py trace`) con los resultados de `automation/python-pytest` y `automation/k6-perf` y la ejecución manual de `manual/examples/US1-demo-de-posts-y-elementos`.
 
-**Requisitos:** 7 — VERIFICADO: 7.
+**Requisitos:** 8 — VERIFICADO: 8.
 
-_Generado: 2026-12-22 15:54 por `qa_check.py trace`._
+_Generado: 2026-12-23 23:56 por `qa_check.py trace`._
 
 | Requisito | Descripción | Escenarios (capa, estado) | Estado |
 |---|---|---|---|
@@ -15,5 +15,6 @@ _Generado: 2026-12-22 15:54 por `qa_check.py trace`._
 | FR-005 | Crear un post DEBE requerir un token válido; sin token se responde 401. | US1-S02 (api, OK)<br>US1-S05 (api, OK) | VERIFICADO |
 | FR-006 | El ingreso con credenciales válidas DEBE devolver un token; con credenciales inválidas,... | US2-S01 (api, OK)<br>US2-S02 (api, OK) | VERIFICADO |
 | FR-007 | El área privada DEBE mostrar el usuario que ingresó y exigir sesión. | US2-S03 (e2e, OK) | VERIFICADO |
+| FR-008 | La consulta de un post por ID DEBE responder con un p95 menor a 500 ms y menos del 1 % ... | US1-S08 (perf, OK) | VERIFICADO |
 
 Sin observaciones.

@@ -38,6 +38,9 @@ python scripts/qa_check.py lint --qa-dir specs/001-x/qa --spec specs/001-x/spec.
 # Estado por escenario: dónde está automatizado y qué resultado tuvo (JUnit XML o TRX)
 python scripts/qa_check.py verify --qa-dir specs/001-x/qa --tests tests/ --results reports/junit.xml --strict
 
+# Solo algunas capas, cuando cada suite corre en un job aparte (p. ej. performance)
+python scripts/qa_check.py verify --qa-dir specs/001-x/qa --tests perf/ --results reports/junit-*.xml --capas perf
+
 # Sumar la ejecución manual registrada en manual/ (vale si no hay resultado automático o el test se omitió)
 python scripts/qa_check.py verify --qa-dir specs/001-x/qa --results reports/junit.xml --manual ../manual/historias/US1-x
 
@@ -68,6 +71,7 @@ Reglas de `lint` (todas son errores salvo las `W`):
 | E020 | Cada `FR-###` de spec.md está cubierto por un escenario de un `.feature` (W020 si la spec no tiene requisitos) |
 | E021 | Los `@FR-###` de los escenarios existen en spec.md |
 | E022 | Los requisitos de cada escenario coinciden con la columna Requisitos de la Matriz |
+| E023 | Un escenario `perf` dice su umbral con un número y su unidad (`500 ms`, `1 %`, `20 usuarios`) |
 
 Advertencias de `verify`: `W030`/`W032`/`W033` un ID en tests, resultados o ejecución manual que no existe como escenario; `W031` test en una carpeta de otra capa.
 

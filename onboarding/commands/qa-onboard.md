@@ -35,7 +35,7 @@ Leé `inventory.json` y, por cada repo, solo lo necesario:
 - `docker-compose` y charts: servicios, bases de datos, colas y puertos.
 - Variables de entorno declaradas (solo los nombres): las `*_URL`, `*_HOST` y `*_ENDPOINT` muestran las integraciones entre servicios y con terceros.
 - Specs de API: recursos principales y autenticación.
-- Unos pocos tests existentes por repo: estilo y cómo se ejecutan. Confirmá la capa que el inventario asignó (`tests_por_capa`, heurística por carpeta y contenido) y corregila en el mapa si no coincide.
+- Unos pocos tests existentes por repo: estilo y cómo se ejecutan. Confirmá la capa que el inventario asignó (`tests_por_capa`: unit, api, e2e o perf, heurística por carpeta, tipo de archivo y contenido) y corregila en el mapa si no coincide.
 - Los archivos más cambiados: qué módulo son.
 
 ## 3. Completar las secciones (IA) de `mapa-qa.md`

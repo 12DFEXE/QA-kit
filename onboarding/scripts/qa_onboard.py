@@ -66,16 +66,32 @@ KNOWN = {
     "pytest": ("test", "pytest"), "behave": ("test", "behave"), "robotframework": ("test", "Robot Framework"),
     "locust": ("test", "Locust"), "k6": ("test", "k6"), "pact": ("test", "Pact"), "@pact-foundation/pact": ("test", "Pact"),
     "testcontainers": ("test", "Testcontainers"), "wiremock": ("test", "WireMock"), "allure": ("test", "Allure"),
+    "newman": ("test", "Postman/Newman"), "jmeter-maven-plugin": ("test", "JMeter"), "ApacheJMeter_core": ("test", "JMeter"),
+    "ApacheJMeter_http": ("test", "JMeter"), "gatling-charts-highcharts": ("test", "Gatling"), "gatling-maven-plugin": ("test", "Gatling"),
+    "io.gatling": ("test", "Gatling"), "@gatling.io/core": ("test", "Gatling"), "@gatling.io/http": ("test", "Gatling"),
+    "appium": ("test", "Appium"), "io.appium": ("test", "Appium"), "@wdio/appium-service": ("test", "Appium"),
+    "Appium.WebDriver": ("test", "Appium"), "appium-python-client": ("test", "Appium"),
 }
 
 TEST_FILE = re.compile(
     r"(\.(spec|test|e2e|cy)\.[cm]?[jt]sx?$)|((Tests?|Specs?|IT)\.(cs|java|kt|groovy|scala)$)|(^test_.*\.py$)|(_test\.(py|go)$)"
     r"|(_spec\.rb$)|(\.feature$)|(\.robot$)"
+    r"|(\.postman_collection\.json$)|(\.jmx$)|(Simulation\.(scala|java|kt)$)"
 )
+# herramientas que se reconocen por sus archivos, no por una dependencia
+FILE_TOOLS = (
+    (re.compile(r"\.postman_collection\.json$"), "Postman"),
+    (re.compile(r"\.jmx$"), "JMeter"),
+    (re.compile(r"Simulation\.(scala|java|kt)$"), "Gatling"),
+)
+K6_IMPORT = re.compile(r"""from\s+['"]k6(/[\w-]+)?['"]""")  # script de k6: un .js común que importa k6
+K6_ENTRY = re.compile(r"export\s+(default\s+function|const\s+options)")  # el script que se corre, no una librería
+KATALON_CASE = re.compile(r"(^|/)Test Cases/.+\.tc$")  # casos de un proyecto Katalon Studio
 TEST_DIR_FILE = re.compile(r"\.[cm]?[jt]sx?$")  # cualquier .js/.ts dentro de __tests__/ (convención de Jest)
-LAYERS = ("unit", "api", "e2e")
+LAYERS = ("unit", "api", "e2e", "perf")
 # capa por la ruta: carpetas o nombres que la dicen
 LAYER_PATH = (
+    ("perf", re.compile(r"(^|[_.-])(perf|performance|load|loadtest|load-tests?|stress|soak|k6|jmeter|gatling|locust)([_.-]|$)", re.I)),
     ("e2e", re.compile(r"(^|[_.-])(e2e|end-to-end|ui|cypress|selenium|acceptance|browser)([_.-]|$)", re.I)),
     ("api", re.compile(r"(^|[_.-])(api|apis|integration|integrations|contract|contracts|it|component)([_.-]|$)", re.I)),
     ("unit", re.compile(r"(^|[_.-])(unit|units)([_.-]|$)", re.I)),
@@ -83,7 +99,8 @@ LAYER_PATH = (
 TEST_PATH = re.compile(r"(^|/)(tests?|specs?|__tests__|e2e|testing)(/|$)", re.I)
 # capa por lo que usa el test, si la ruta no la dice
 LAYER_CONTENT = (
-    ("e2e", re.compile(r"cypress|selenium|webdriver|puppeteer|page\.goto|\.goto\(|IWebDriver|ChromeDriver|browser\.new_page|\bpage\.(click|locator|fill)", re.I)),
+    ("perf", re.compile(r"from\s+['\"]k6|k6/http|HttpUser|from\s+locust|io\.gatling|jmeterTestPlan", re.I)),
+    ("e2e", re.compile(r"appium|AppiumBy|AppiumDriver|XCUITest|UiAutomator|cypress|selenium|webdriver|puppeteer|page\.goto|\.goto\(|IWebDriver|ChromeDriver|browser\.new_page|\bpage\.(click|locator|fill)", re.I)),
     ("api", re.compile(r"supertest|rest-?assured|RestAssured|httpx|\brequests\.(get|post|put|delete)|axios|HttpClient|WebApplicationFactory|MockMvc"
                        r"|TestRestTemplate|WebTestClient|APIRequestContext|request\.(get|post|put|delete)\(|\bfetch\(|net/http/httptest", re.I)),
 )
@@ -221,6 +238,9 @@ def find_repos(paths: list[Path], warnings: list[str] | None = None) -> list[Pat
 
 # --------------------------------------------------------------------------- detección
 
+GROUP_IDS = ("io.appium", "io.gatling")  # su artifactId (java-client, ...) es demasiado genérico
+
+
 def deps_from_manifest(f: Path) -> set[str]:
     name, text = f.name, None
     found: set[str] = set()
@@ -240,8 +260,10 @@ def deps_from_manifest(f: Path) -> set[str]:
             found.add(sdk.group(1))
     elif name == "pom.xml":
         found.update(re.findall(r"<artifactId>([^<]+)</artifactId>", text))
+        found.update(g for g in GROUP_IDS if f"<groupId>{g}" in text)
     elif name.startswith("build.gradle"):
         found.update(re.findall(r"['\"][\w.\-]+:([\w.\-]+)(?::[^'\"]*)?['\"]", text))
+        found.update(g for g in GROUP_IDS if g in text)
     elif name in ("pyproject.toml", "setup.cfg", "Pipfile") or name.startswith("requirements"):
         found.update(m.lower() for m in re.findall(r"(?m)^[\s\"']*([A-Za-z][\w.\-]*)\s*(?:[=<>~!\[;\"']|$)", text))
         if name in ("pyproject.toml", "Pipfile"):  # listas en una línea: dependencies = ["fastapi>=0.1", "uvicorn[standard]"]
@@ -261,10 +283,16 @@ def classify(deps: set[str]) -> tuple[list[str], list[str]]:
 
 
 def test_layer(rel: str, text: str) -> str:
-    """unit, api o e2e: primero por la ruta (tests/api/...), después por lo que usa el test. Sin señales, unit."""
+    """unit, api, e2e o perf: primero por la ruta (tests/api/...), después por lo que usa el test. Sin señales, unit."""
     parts = rel.split("/")
     if re.search(r"IT\.(java|kt)$", parts[-1]):
         return "api"
+    if re.search(r"(\.jmx|Simulation\.(scala|java|kt))$", parts[-1]):
+        return "perf"
+    if parts[-1].endswith(".postman_collection.json"):
+        return "api"
+    if parts[-1].endswith(".tc"):  # caso de Katalon Studio: recorre la UI (web o mobile)
+        return "e2e"
     parts[-1] = re.sub(r"\.[^.]+$", "", parts[-1])
     for part in reversed(parts):  # la carpeta más cercana al archivo es la que manda
         for layer, rx in LAYER_PATH:
@@ -364,6 +392,7 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
     manifest_deps: dict[str, set[str]] = {}   # carpeta del manifiesto → dependencias
     files: list[tuple[str, str | None, str | None]] = []  # (ruta, lenguaje, capa si es test)
     report_hints: set[str] = set()  # archivos que configuran un reporte JUnit XML o TRX
+    file_tools: set[str] = set()  # Postman, JMeter, Gatling, Katalon: se reconocen por sus archivos
 
     for f in walk(repo, state):
         rel = f.relative_to(repo).as_posix()
@@ -380,7 +409,18 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
             folder = rel.rsplit("/", 1)[0] if "/" in rel else "."
             manifest_deps.setdefault(folder, set()).update(found)
         in_tests_dir = "/__tests__/" in f"/{rel}" and TEST_DIR_FILE.search(name)
-        if TEST_FILE.search(name) or in_tests_dir:
+        for rx, tool in FILE_TOOLS:
+            if rx.search(name):
+                file_tools.add(tool)
+        katalon = bool(KATALON_CASE.search(rel))
+        # un script de k6 no tiene sufijo de test: se reconoce por una carpeta de perf y el import de k6
+        k6_script = (f.suffix in (".js", ".mjs", ".ts") and not TEST_FILE.search(name)
+                     and any(LAYER_PATH[0][1].search(part) for part in rel.split("/")[:-1]) and bool(K6_IMPORT.search(read(f))) and bool(K6_ENTRY.search(read(f))))
+        if k6_script:
+            file_tools.add("k6")
+        if katalon or (f.suffix == ".prj" and "katalon" in read(f).lower()):
+            file_tools.add("Katalon")
+        if TEST_FILE.search(name) or in_tests_dir or katalon or k6_script:
             text = read(f)
             test_files += 1
             top = rel.split("/")[0] if "/" in rel else "."
@@ -422,6 +462,7 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
             secret_content.extend(secret_hits(rel, read(f)))
 
     app, test = classify(deps)
+    test = sorted(set(test) | file_tools)
     info = {
         "nombre": repo.name,
         "ruta": str(repo),
@@ -589,8 +630,7 @@ DEFAULTS = {"archivos_de_test": 0, "ci": [], "ci_corre_tests": [], "proyectos": 
 def normalize(r: dict) -> dict:
     """Completa los campos que no tenía un inventario de una versión anterior del script."""
     r = {**DEFAULTS, **r}
-    if not r["tests_por_capa"]:
-        r["tests_por_capa"] = {"unit": 0, "api": 0, "e2e": 0}
+    r["tests_por_capa"] = {l: (r["tests_por_capa"] or {}).get(l, 0) for l in LAYERS}
     return r
 
 
@@ -702,14 +742,14 @@ def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None =
         "",
         "## 1. Repositorios",
         "",
-        "| Repo | Lenguajes | App | Tests (frameworks) | Archivos de test | Unit / API / E2E | CI | Specs API | Contenedores | Stack sugerido del kit |",
+        "| Repo | Lenguajes | App | Tests (frameworks) | Archivos de test | Unit / API / E2E / Perf | CI | Specs API | Contenedores | Stack sugerido del kit |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in repos:
         langs = ", ".join(list(r["lenguajes"])[:3]) or "—"
         lines.append(
             f"| {_cell(r['nombre'])} | {langs} | {', '.join(r['frameworks_app']) or '—'} | {', '.join(r['frameworks_test']) or '—'} | "
-            f"{r['archivos_de_test']} | {r['tests_por_capa']['unit']} / {r['tests_por_capa']['api']} / {r['tests_por_capa']['e2e']} | "
+            f"{r['archivos_de_test']} | {' / '.join(str(r['tests_por_capa'].get(l, 0)) for l in LAYERS)} | "
             f"{ci_cell(r)} | {len(r['specs_api']) or '—'} | "
             f"{'sí' if r['contenedores_infra'] else '—'} | {'usar el existente' if r['archivos_de_test'] else f'`{suggest_stack(r)}`'} |"
         )
@@ -732,7 +772,7 @@ def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None =
         lines.append(f"- **Manifiestos:** {', '.join(r['manifiestos'][:10]) or '—'}")
         c = r["tests_por_capa"]
         lines.append(f"- **Tests:** {r['archivos_de_test']} archivos en {', '.join(f'{k} ({v})' for k, v in r['carpetas_con_tests'].items()) or '—'}; "
-                     f"por capa: unit {c['unit']} · api {c['api']} · e2e {c['e2e']}; "
+                     f"por capa: {' · '.join(f'{l} {c.get(l, 0)}' for l in LAYERS)}; "
                      f"{r['features_gherkin']} .feature; {r['ids_del_kit']} escenarios con ID del kit.")
         lines.append(f"- **CI:** {', '.join(r['ci']) or '—'}")
         if r["ci"]:
@@ -743,11 +783,11 @@ def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None =
             lines.append(f"- **Variables de entorno** ({path}): {', '.join(names) or '—'}")
         if r["proyectos"]:
             lines += ["", f"Proyectos ({len(r['proyectos'])}):", "",
-                      "| Carpeta | Lenguajes | App | Tests (frameworks) | Unit / API / E2E | Stack sugerido |", "|---|---|---|---|---|---|"]
+                      "| Carpeta | Lenguajes | App | Tests (frameworks) | Unit / API / E2E / Perf | Stack sugerido |", "|---|---|---|---|---|---|"]
             for pr in r["proyectos"]:
                 c = pr["tests_por_capa"]
                 lines.append(f"| `{_cell(pr['carpeta'])}` | {', '.join(pr['lenguajes']) or '—'} | {', '.join(pr['frameworks_app']) or '—'} | "
-                             f"{', '.join(pr['frameworks_test']) or '—'} | {c['unit']} / {c['api']} / {c['e2e']} | `{pr['stack_sugerido']}` |")
+                             f"{', '.join(pr['frameworks_test']) or '—'} | {' / '.join(str(c.get(l, 0)) for l in LAYERS)} | `{pr['stack_sugerido']}` |")
             lines.append("")
         if g and g["archivos_mas_cambiados"]:
             top = ", ".join(f"`{p}` ({n})" for p, n in g["archivos_mas_cambiados"][:5])
@@ -827,7 +867,7 @@ def main(argv: list[str] | None = None) -> int:
         c = r["tests_por_capa"]
         extra = f" · {len(r['proyectos'])} proyectos" if r["proyectos"] else ""
         print(f"  - {r['nombre']}{extra}: {', '.join(list(r['lenguajes'])[:2]) or '—'} · tests {r['archivos_de_test']} "
-              f"(unit {c['unit']} · api {c['api']} · e2e {c['e2e']}) · {', '.join(r['frameworks_test']) or 'sin framework de test'}")
+              f"({' · '.join(f'{l} {c.get(l, 0)}' for l in LAYERS)}) · {', '.join(r['frameworks_test']) or 'sin framework de test'}")
     return 0
 
 

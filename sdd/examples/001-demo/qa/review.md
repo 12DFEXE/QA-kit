@@ -6,7 +6,7 @@
 
 ## 1. Hallazgos automáticos
 
-**Hallazgos automáticos:** 1 — 2 historias, 7 requisitos.
+**Hallazgos automáticos:** 1 — 2 historias, 8 requisitos.
 
 | Nivel | Código | Detalle | Dónde |
 |---|---|---|---|
@@ -23,6 +23,7 @@
 | FR-005 | Sí: 401 sin token | Falta: token inválido o vencido | No aplica | ¿Un token inválido responde igual que la falta de token? |
 | FR-006 | Sí: token o 401 | Definido (credenciales inválidas) | Falta: intentos fallidos | No dice si hay bloqueo ni qué pasa con campos vacíos |
 | FR-007 | Parcial: "exigir sesión" no dice cómo | Falta: acceso sin sesión | No aplica | ¿Sin sesión redirige al login o muestra un error? |
+| FR-008 | Sí: p95 < 500 ms y errores < 1 % | No aplica | Definido: 20 usuarios concurrentes | No dice en qué entorno vale el umbral |
 
 ## 3. Casos borde a definir
 
@@ -41,6 +42,7 @@
 | 3 | ¿Un token inválido o vencido responde 401 igual que la falta de token? | FR-005 | Decide si son uno o dos escenarios |
 | 4 | Sin sesión, ¿el área privada redirige al login o muestra un error? | FR-007 | Define el resultado esperado del escenario negativo E2E |
 | 5 | ¿Hay bloqueo después de varios ingresos fallidos? ¿Cuántos? | FR-006 | Si existe, es un escenario de seguridad de prioridad Alta |
+| 6 | ¿En qué entorno vale el umbral de FR-008 (local, UAT, producción) y con qué datos? | FR-008 | El mismo umbral da resultados distintos en cada entorno: sin eso el escenario perf no dice nada del sistema real |
 
 ## 5. Supuestos
 

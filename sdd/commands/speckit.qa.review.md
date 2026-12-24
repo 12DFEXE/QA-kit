@@ -23,7 +23,7 @@ Tené en cuenta la entrada del usuario (si no está vacía): puede acotar la rev
    - ¿Está el caso negativo (dato inválido, sin permiso, recurso inexistente) y qué debe pasar?
    - ¿Hay límites (mínimos, máximos, vacíos, longitudes, cantidades) sin valor definido?
    - ¿Hay reglas que se contradicen o dependen de algo no especificado (otro sistema, un rol, una configuración)?
-   - ¿Hay requisitos no funcionales (rendimiento, seguridad, accesibilidad) sin un umbral que se pueda verificar?
+   - ¿Hay requisitos no funcionales (rendimiento, seguridad, accesibilidad) sin un umbral que se pueda verificar? Para rendimiento, preguntá el número, la carga y el entorno donde vale (por ejemplo "p95 menor a 500 ms con 200 usuarios en UAT"): sin eso no se puede escribir un escenario `perf`.
 4. **Escribir** `QA_DIR/review.md` con la plantilla `.specify/extensions/qa/templates/review-template.md`. Cada pregunta tiene que poder responderse con un dato concreto y nombra el requisito o la historia que afecta.
 5. **No modifiques `spec.md`**: la revisión informa; la spec la cambia el equipo (por ejemplo con `__SPECKIT_COMMAND_CLARIFY__`, usando estas preguntas).
 6. **Informar**: veredicto de la revisión, cantidad de hallazgos y las 3 preguntas más importantes. Próximo paso sugerido: `__SPECKIT_COMMAND_CLARIFY__` si hay preguntas abiertas; si no, `__SPECKIT_COMMAND_PLAN__` (antes de planificar se ofrece `__SPECKIT_COMMAND_QA_IMPACT__`).

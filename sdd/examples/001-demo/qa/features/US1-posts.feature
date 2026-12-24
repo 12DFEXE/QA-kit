@@ -19,6 +19,13 @@ Característica: US1 · API de posts
     Y el cuerpo cumple el contrato de Post
     Y repite los datos enviados
 
+  @US1-S08 @perf @FR-008
+  Escenario: Consultar un post con 20 usuarios concurrentes responde con p95 menor a 500 ms
+    Dado que creé un post de prueba por API
+    Cuando 20 usuarios virtuales consultan GET /api/posts/{id} durante 30 s
+    Entonces el p95 del tiempo de respuesta es menor a 500 ms
+    Y menos del 1 % de las respuestas son errores
+
   @US1-S05 @api @FR-005
   Escenario: Crear un post sin token devuelve 401
     Cuando envío POST /api/posts sin token

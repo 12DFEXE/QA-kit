@@ -18,6 +18,7 @@
 | unit | Reglas y cálculos aislados | <framework del repo> |
 | api | Contratos, códigos de estado, validaciones, permisos | <stack de automation/> |
 | e2e | Recorridos de usuario de punta a punta por la UI | <stack de automation/> |
+| perf | Tiempo de respuesta y errores bajo carga, con umbral y carga explícitos (solo si la spec pide rendimiento) | <k6 u otra herramienta del equipo> |
 
 ## 3. Matriz de escenarios
 

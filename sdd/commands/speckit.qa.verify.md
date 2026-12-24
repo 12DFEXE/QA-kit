@@ -22,6 +22,7 @@ La entrada puede indicar la carpeta de tests (`tests=<ruta>`), los reportes (`re
 3. **Ejecutar** (omití `--manual` si no hay ejecución manual; en Windows, si `python` no existe, usá `py`):
    - Estado por escenario: `python .specify/extensions/qa/scripts/qa_check.py verify --qa-dir "<QA_DIR>" --tests <rutas de tests> --results <reportes> --manual <carpetas> --out "<QA_DIR>/verify.md"`
    - Trazabilidad por requisito: `python .specify/extensions/qa/scripts/qa_check.py trace --qa-dir "<QA_DIR>" --spec "<FEATURE_SPEC>" --tests <rutas de tests> --results <reportes> --manual <carpetas> --out "<QA_DIR>/trace.md"`
+   Si la suite de una capa corre aparte (por ejemplo los `perf` en otro job), `--capas` limita `verify` a esas capas: `--capas perf` o `--capas unit api e2e`.
    El resultado automático tiene prioridad; la ejecución manual (la última fila de cada ID) cuenta cuando no hay resultado automático o el test se omitió.
 4. **Interpretar** el estado de cada escenario:
    - `OK` pasó · `FALLA` falló · `BLOQUEADO` no se pudo ejecutar a mano · `OMITIDO` se saltó · `SIN RESULTADO` existe el test pero no hay resultado · `SIN AUTOMATIZAR` no hay test con ese ID · `MANUAL` se prueba a mano y todavía no tiene ejecución registrada. El resultado dice `(manual)` cuando viene de la ejecución manual.

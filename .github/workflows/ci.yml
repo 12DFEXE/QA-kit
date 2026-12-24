@@ -59,7 +59,7 @@ jobs:
         if: always()
         working-directory: .
         run: >
-          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas unit api e2e
           --tests automation/typescript-playwright/tests
           --results automation/typescript-playwright/reports/junit.xml
 
@@ -88,7 +88,7 @@ jobs:
         if: always()
         working-directory: .
         run: >
-          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas unit api e2e
           --tests automation/csharp-xunit-playwright/QaKit.Tests
           --results automation/csharp-xunit-playwright/reports/results.trx
 
@@ -117,7 +117,7 @@ jobs:
         if: always()
         working-directory: .
         run: >
-          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas unit api e2e
           --tests automation/java-restassured-selenium/src/test
           --results automation/java-restassured-selenium/target/surefire-reports/TEST-*.xml
 
@@ -144,6 +144,29 @@ jobs:
         if: always()
         working-directory: .
         run: >
-          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas unit api e2e
           --tests automation/python-pytest/tests
           --results automation/python-pytest/reports/junit.xml
+
+  k6-perf:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: automation/k6-perf
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/demo-app
+      - uses: grafana/setup-k6-action@v1
+      - name: Escenarios de performance
+        run: |
+          mkdir -p reports
+          status=0
+          for f in tests/perf/*.js; do k6 run --quiet "$f" || status=1; done
+          exit $status
+      - name: Verificar escenarios (sdd)
+        if: always()
+        working-directory: .
+        run: >
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas perf
+          --tests automation/k6-perf/tests
+          --results automation/k6-perf/reports/junit-US1-S08.xml

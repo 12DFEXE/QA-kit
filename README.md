@@ -13,7 +13,7 @@ Para ver el recorrido completo y en qué se diferencia cada módulo, abrí [docs
 | [onboarding/](onboarding/) | Leer los repos de una empresa nueva y armar el mapa para QA | `qa_onboard.py` + comando `/qa-onboard` |
 | [sdd/](sdd/) | Extensión de QA para GitHub Spec Kit: etapas `review`, `impact`, `bdd`, `tasks`, `gate`, `verify` y `report` | `specify extension add` + `qa_check.py` |
 | [manual/](manual/) | Workspace de prueba manual por historia: análisis, casos, ejecución, bugs y reporte | `qa_manual.py` |
-| [automation/](automation/) | Plantillas de automatización: TypeScript, C#, Java y Python | Playwright, xUnit, REST Assured, Selenium, pytest |
+| [automation/](automation/) | Plantillas de automatización: TypeScript, C#, Java y Python, más performance con k6 | Playwright, xUnit, REST Assured, Selenium, pytest, k6 |
 
 ## Orden de uso
 
@@ -41,7 +41,7 @@ lo manual se registra en `manual/` y `sdd verify` y `report` cierran con el vere
 ## Regla clave
 
 Cada escenario tiene un **ID único** con el formato `@US<n>-S<nn>` (por ejemplo `@US12-S03`)
-y se prueba en **una sola capa**: unit, API o E2E. La capa la define la **Test Strategy** de la historia,
+y se prueba en **una sola capa**: unit, API, E2E o perf (performance). La capa la define la **Test Strategy** de la historia,
 no quien automatiza. El mismo ID sigue al escenario en el `.feature`, el caso manual, el test automatizado, el bug y el reporte.
 `qa_check.py lint` (en sdd) y `qa_manual.py check` (en manual) verifican esta regla automáticamente.
 
@@ -49,7 +49,7 @@ no quien automatiza. El mismo ID sigue al escenario en el `.feature`, el caso ma
 
 - Python 3.10+ para los scripts de `onboarding/`, `sdd/` y `manual/`, que no tienen dependencias.
 - Spec Kit (`specify`) para la extensión `sdd/`.
-- Para cada stack de `automation/`, lo que indique su README: Node 20+, .NET 10, JDK 21+ o Python con `uv`.
+- Para cada stack de `automation/`, lo que indique su README: Node 20+, .NET 10, JDK 21+, Python con `uv` o k6 para performance.
 - Para correr los ejemplos de automation: Node 20+ para la [demo-app](automation/demo-app/) local (ver [automation/README](automation/README.md)).
 
 ## Verificar el kit

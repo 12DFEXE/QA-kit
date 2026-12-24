@@ -14,6 +14,7 @@ Como usuario quiero consultar y crear posts y manejar elementos de la página pa
 2. **Dado** datos válidos, **cuando** creo un post, **entonces** se crea y me devuelve lo enviado.
 3. **Dado** la página de elementos, **cuando** agrego y borro un elemento, **entonces** la lista se actualiza.
 4. **Dado** el dropdown, **cuando** elijo una opción, **entonces** queda seleccionada.
+5. **Dado** 20 usuarios consultando posts a la vez, **cuando** piden un post por ID, **entonces** el 95 % de las respuestas llega en menos de 500 ms.
 
 ### User Story 2 - Ingresar con usuario y clave (Prioridad: P1)
 
@@ -34,3 +35,4 @@ Como usuario registrado quiero ingresar con mi usuario y clave para usar las fun
 - **FR-005**: Crear un post DEBE requerir un token válido; sin token se responde 401.
 - **FR-006**: El ingreso con credenciales válidas DEBE devolver un token; con credenciales inválidas, 401.
 - **FR-007**: El área privada DEBE mostrar el usuario que ingresó y exigir sesión.
+- **FR-008**: La consulta de un post por ID DEBE responder con un p95 menor a 500 ms y menos del 1 % de errores con 20 usuarios concurrentes.

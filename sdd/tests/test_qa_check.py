@@ -233,6 +233,45 @@ class VerifyTests(Base):
         self.assertEqual(qa_check.main(["verify", "--qa-dir", str(self.qa), "--tests", str(self.tests), "--strict"]), 1)
 
 
+class PerfLayerTests(VerifyTests):
+    """La capa perf: umbral obligatorio (E023) y verify filtrado por capas."""
+
+    def add_perf(self, title, steps="    Cuando 20 usuarios consultan durante 30 s\n    Entonces el p95 es menor a 500 ms\n"):
+        path = self.qa / "strategy.md"
+        path.write_text(path.read_text(encoding="utf-8") + f"| US1-S03 | {title} | perf | FR-001 | Media |\n", encoding="utf-8")
+        self.feature(f"# language: es\nCaracterística: perf\n\n  @US1-S03 @perf @FR-001\n  Escenario: {title}\n{steps}", name="perf.feature")
+
+    def test_perf_with_threshold_passes_lint(self):
+        self.add_perf("consultar con carga")
+        self.assertEqual(codes(qa_check.lint(self.qa, self.spec)[1]), [])
+
+    def test_perf_without_threshold_is_E023(self):
+        self.add_perf("consultar rápido", steps="    Cuando muchos usuarios consultan\n    Entonces responde rápido\n")
+        self.assertEqual(codes(qa_check.lint(self.qa, self.spec)[1]), ["E023"])
+
+    def test_threshold_in_matrix_title_is_enough(self):
+        self.add_perf("p95 < 2 s con 50 usuarios", steps="    Cuando consultan\n    Entonces cumple el umbral\n")
+        self.assertEqual(codes(qa_check.lint(self.qa, self.spec)[1]), [])
+
+    def test_verify_by_layers(self):
+        self.add_perf("consultar con carga")
+        junit = self.write("perf.xml", """\
+            <testsuite><testcase name="@US1-S03 carga"><properties><property name="scenario" value="US1-S03"/></properties></testcase></testsuite>""")
+        rows, issues = qa_check.verify(self.qa, [], [junit], layers=["perf"])
+        self.assertEqual([(r["id"], r["estado"]) for r in rows], [("US1-S03", "OK")])
+        self.assertEqual(codes(issues), [])  # los IDs de otras capas no son desconocidos
+        rows, _ = qa_check.verify(self.qa, [self.tests], [], layers=["unit", "api", "e2e"])
+        self.assertNotIn("US1-S03", {r["id"] for r in rows})
+        self.assertEqual(qa_check.main(["verify", "--qa-dir", str(self.qa), "--results", str(junit), "--capas", "perf", "--strict"]), 0)
+        self.assertEqual(qa_check.main(["verify", "--qa-dir", str(self.qa), "--results", str(junit), "--strict"]), 1)
+
+    def test_steps_do_not_leak_between_scenarios(self):
+        self.add_perf("consultar")  # el umbral está en sus pasos
+        scs = {s.id: s for s in qa_check.load_scenarios(self.qa)}
+        self.assertIn("500 ms", scs["US1-S03"].steps)
+        self.assertNotIn("500 ms", scs["US1-S01"].steps)
+
+
 class ReviewTests(unittest.TestCase):
     def review(self, text):
         with tempfile.TemporaryDirectory() as tmp:

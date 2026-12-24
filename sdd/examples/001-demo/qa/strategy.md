@@ -19,6 +19,7 @@
 | unit | — (no hay lógica propia en esta demo) | — |
 | api | Contrato (`automation/contracts/post.schema.json`) y códigos de estado de `/api/posts` | Stack de `automation/` |
 | e2e | Interacción del usuario en la página | Stack de `automation/` |
+| perf | Tiempo de respuesta y errores de `GET /api/posts/{id}` con carga concurrente | `automation/k6-perf` |
 
 ## 3. Matriz de escenarios
 
@@ -29,6 +30,7 @@
 | US1-S03 | Agregar y borrar un elemento | e2e | FR-003 | Media |
 | US1-S04 | Elegir una opción del dropdown la deja seleccionada | e2e | FR-004 | Baja |
 | US1-S05 | Crear un post sin token devuelve 401 | api | FR-005 | Alta |
+| US1-S08 | Consultar un post con 20 usuarios concurrentes: p95 < 500 ms y errores < 1 % | perf | FR-008 | Media |
 | US2-S01 | Ingresar con credenciales válidas devuelve un token | api | FR-006 | Alta |
 | US2-S02 | Ingresar con una clave incorrecta devuelve 401 | api | FR-006 | Alta |
 | US2-S03 | Un usuario que ingresó ve su nombre en el área privada | e2e | FR-007 | Alta |
@@ -37,6 +39,7 @@
 
 - **Entornos:** `automation/demo-app` local (`UI_BASE_URL`, `API_BASE_URL`, elegidos con `TEST_ENV`).
 - **Datos:** cada escenario crea sus posts por API con datos únicos y los borra al terminar; no depende de datos precargados.
+- **Carga (perf):** 20 usuarios virtuales durante 30 s contra la demo-app local; el umbral vale para ese entorno, no para producción.
 - **Credenciales:** `QA_USER` y `QA_PASSWORD` por entorno; en CI se generan al azar en cada corrida.
 
 ## 5. Criterios de salida

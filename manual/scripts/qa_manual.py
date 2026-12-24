@@ -44,7 +44,7 @@ FILES = ("01-analisis.md", "02-casos.md", "03-ejecucion.md", "04-bugs.md", "05-r
 
 ID_RE = re.compile(r"^@?US(\d+)-S(\d{2,})$")
 US_RE = re.compile(r"^US(\d+)$", re.I)
-LAYERS = ("unit", "api", "e2e")
+LAYERS = ("unit", "api", "e2e", "perf")
 PRIORITIES = ("alta", "media", "baja")
 RESULTS = {"pasa": "Pasa", "falla": "Falla", "bloqueado": "Bloqueado", "no ejecutado": "No ejecutado"}
 SEVERITIES = ("crítica", "alta", "media", "baja")
@@ -356,7 +356,7 @@ def cmd_check(folder: Path) -> list[Issue]:
             issues.append(Issue("warning", "M003", f"{sid} no pertenece a la historia {us}.", where))
         capa = c.get("capa", "").lower().strip("@ ")
         if capa not in LAYERS:
-            issues.append(Issue("error", "M004", f"{sid}: la capa debe ser una sola de unit, api o e2e (tiene {c.get('capa', '')!r}).", where))
+            issues.append(Issue("error", "M004", f"{sid}: la capa debe ser una sola de unit, api, e2e o perf (tiene {c.get('capa', '')!r}).", where))
         prio = c.get("prioridad", "").lower()
         if prio and prio not in PRIORITIES:
             issues.append(Issue("warning", "M005", f"{sid}: prioridad {c.get('prioridad')!r} no es Alta, Media ni Baja.", where))
@@ -660,7 +660,7 @@ def metrics_markdown(m: dict) -> str:
         "",
         "| Métrica | Valor |",
         "|---|---|",
-        f"| Casos | {m['total']} (unit {m['por_capa']['unit']} · api {m['por_capa']['api']} · e2e {m['por_capa']['e2e']}) |",
+        f"| Casos | {m['total']} ({_by_layer(m['por_capa'])}) |",
         f"| Pasa / Falla / Bloqueado / No ejecutado | {r['Pasa']} / {r['Falla']} / {r['Bloqueado']} / {r['No ejecutado']} |",
         f"| Ejecución (Pasa + Falla sobre total) | {m['ejecucion_pct']}% |",
         f"| Tasa de éxito (sobre ejecutados) | {m['pasa_pct']}% |",
@@ -728,6 +728,11 @@ def story_folders(root: Path) -> list[Path]:
     if (root / "02-casos.md").exists():
         return [root]
     return sorted({p.parent for p in root.rglob("02-casos.md")}, key=lambda p: p.as_posix().lower())
+
+
+def _by_layer(por_capa: dict) -> str:
+    """unit 0 · api 3 · e2e 2, y perf solo si la historia tiene escenarios de perf (los reportes viejos no cambian)."""
+    return " · ".join(f"{l} {por_capa.get(l, 0)}" for l in LAYERS if l != "perf" or por_capa.get(l))
 
 
 def summary(root: Path) -> dict:
@@ -935,7 +940,7 @@ def report_html(folder: Path, m: dict, out: Path) -> str:
              f'<div class="card"><small>Bugs abiertos</small><strong>{m["bugs_abiertos"]}</strong> de {m["bugs_total"]}</div>',
              "</div>", "<h2>Métricas</h2>",
              _table(["Métrica", "Valor"], [
-                 ["Casos", _esc(f"{m['total']} (unit {m['por_capa']['unit']} · api {m['por_capa']['api']} · e2e {m['por_capa']['e2e']})")],
+                 ["Casos", _esc(f"{m['total']} ({_by_layer(m['por_capa'])})")],
                  ["Pasa / Falla / Bloqueado / No ejecutado", _esc(f"{r['Pasa']} / {r['Falla']} / {r['Bloqueado']} / {r['No ejecutado']}")],
                  ["Bugs abiertos por severidad (Crít · Alta · Media · Baja)", _esc(f"{sev['crítica']} · {sev['alta']} · {sev['media']} · {sev['baja']}")],
                  ["Prioridad Alta sin pasar", _esc(", ".join(m["alta_sin_pasar"]) or "ninguno")],

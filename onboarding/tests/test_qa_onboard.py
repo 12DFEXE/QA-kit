@@ -150,7 +150,7 @@ class LayerAndStackTests(unittest.TestCase):
             write(root, "tests/x.feature", "Feature: x")
             r = qa_onboard.scan_repo(root, 90)
         self.assertEqual(r["archivos_de_test"], 4)
-        self.assertEqual(r["tests_por_capa"], {"unit": 1, "api": 1, "e2e": 1})
+        self.assertEqual(r["tests_por_capa"], {"unit": 1, "api": 1, "e2e": 1, "perf": 0})
 
     def test_stack_follows_the_dominant_language(self):
         base = {"frameworks_test": []}
@@ -227,7 +227,7 @@ class MonorepoAndCiTests(unittest.TestCase):
         by = {p["carpeta"]: p for p in r["proyectos"]}
         self.assertEqual(sorted(by), ["apps/web", "services/billing", "services/orders"])  # la raíz sin código no cuenta
         self.assertEqual(by["apps/web"]["stack_sugerido"], "typescript-playwright")
-        self.assertEqual(by["apps/web"]["tests_por_capa"], {"unit": 1, "api": 0, "e2e": 0})
+        self.assertEqual(by["apps/web"]["tests_por_capa"], {"unit": 1, "api": 0, "e2e": 0, "perf": 0})
         self.assertEqual(by["services/orders"]["tests_por_capa"]["api"], 1)
         self.assertEqual(by["services/orders"]["stack_sugerido"], "java-restassured-selenium")
         self.assertEqual(by["services/billing"]["frameworks_app"], ["FastAPI"])
@@ -449,6 +449,64 @@ class ExistingAutomationTests(unittest.TestCase):
         self.assertEqual(qa_onboard.junit_report([], ["Jest"], ["npm test"])["estado"], "no detectado")
         self.assertTrue(qa_onboard.REPORT_HINT.search('reporter: [["junit", { outputFile: "r.xml" }]]'))
         self.assertTrue(qa_onboard.REPORT_HINT.search("dotnet test --logger trx"))
+
+
+class MoreToolsTests(unittest.TestCase):
+    """Postman, JMeter, Gatling, Appium y Katalon, y la capa perf."""
+
+    def test_perf_layer_by_folder_file_and_content(self):
+        L = qa_onboard.test_layer
+        self.assertEqual(L("perf/checkout.js", ""), "perf")
+        self.assertEqual(L("tests/load-tests/login.test.js", ""), "perf")
+        self.assertEqual(L("tests/smoke.test.js", "import http from 'k6/http'"), "perf")
+        self.assertEqual(L("locustfile_test.py", "from locust import HttpUser"), "perf")
+        self.assertEqual(L("plans/Checkout.jmx", ""), "perf")
+        self.assertEqual(L("src/test/scala/CheckoutSimulation.scala", ""), "perf")
+        self.assertEqual(L("collections/Orders.postman_collection.json", ""), "api")
+        self.assertEqual(L("tests/login.spec.ts", "const driver = await remote({ capabilities: { 'appium:app': x } })"), "e2e")
+        self.assertEqual(L("upload/files.test.ts", ""), "unit")  # 'upload' no es 'load'
+
+    def test_tools_detected_by_files_and_dependencies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root, "pom.xml", "<project><dependencies><dependency><groupId>io.appium</groupId>"
+                                   "<artifactId>java-client</artifactId></dependency></dependencies></project>")
+            write(root, "src/test/java/app/LoginTest.java", "AppiumDriver driver;")
+            write(root, "postman/Orders.postman_collection.json", '{"info": {}}')
+            write(root, "jmeter/Checkout.jmx", "<jmeterTestPlan/>")
+            write(root, "src/test/scala/CheckoutSimulation.scala", "class CheckoutSimulation extends Simulation")
+            write(root, "katalon/Shop.prj", "<Project><name>Shop</name><!-- Katalon Studio --></Project>")
+            write(root, "katalon/Test Cases/Login.tc", "<TestCaseEntity/>")
+            r = qa_onboard.scan_repo(root, 90)
+        for tool in ("Appium", "Postman", "JMeter", "Gatling", "Katalon"):
+            self.assertIn(tool, r["frameworks_test"], tool)
+        self.assertEqual(r["tests_por_capa"], {"unit": 0, "api": 1, "e2e": 2, "perf": 2})
+        self.assertEqual(r["archivos_de_test"], 5)
+
+    def test_k6_script_in_a_perf_folder_counts_as_perf_test(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root, "tests/perf/checkout.js", "import http from 'k6/http';\nexport default function () {}")
+            write(root, "src/app.js", "import http from 'k6/http'")  # fuera de una carpeta de perf: no es un test
+            write(root, "tests/perf/lib/api.js", "import http from 'k6/http';\nexport function login() {}")  # librería, no script
+            r = qa_onboard.scan_repo(root, 90)
+        self.assertIn("k6", r["frameworks_test"])
+        self.assertEqual(r["archivos_de_test"], 1)
+        self.assertEqual(r["tests_por_capa"]["perf"], 1)
+
+    def test_repo_with_only_postman_is_not_without_automation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for n in range(3):
+                write(root, f"collections/Api{n}.postman_collection.json", "{}")
+            r = qa_onboard.scan_repo(root, 90)
+        situation, todo = qa_onboard.automation_plan(r, qa_onboard.suggest_stack(r), [])
+        self.assertTrue(situation.startswith("tiene automatización (3 archivos de test; Postman)"), situation)
+        self.assertIn("usar ese proyecto", todo)
+
+    def test_old_inventory_without_perf_is_completed(self):
+        old = {"nombre": "x", "tests_por_capa": {"unit": 1, "api": 2, "e2e": 3}}
+        self.assertEqual(qa_onboard.normalize(old)["tests_por_capa"], {"unit": 1, "api": 2, "e2e": 3, "perf": 0})
 
 
 if __name__ == "__main__":

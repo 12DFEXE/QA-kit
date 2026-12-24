@@ -2,7 +2,7 @@
 
 **Solo hace falta si el repo no tiene automatización.** Si ya hay un proyecto de tests, los casos nuevos se escriben ahí con el ID en el nombre y este módulo no se usa (ver «¿Tu empresa ya tiene automatización?» en el [README raíz](../README.md)).
 
-Una plantilla por stack, más la [demo-app](demo-app/) contra la que corren y los [contratos](contracts/) que comparten. Las cuatro implementan los mismos escenarios de ejemplo con la misma estructura:
+Una plantilla por stack, más la [demo-app](demo-app/) contra la que corren y los [contratos](contracts/) que comparten. Las cuatro primeras implementan los mismos escenarios de ejemplo (unit, API y E2E) con la misma estructura; [k6-perf/](k6-perf/) cubre la capa `perf` con k6, para cualquier lenguaje:
 config por variables de entorno → clientes de API → page objects → tests separados por capa.
 
 | Stack | Correr todo | Una capa | Un escenario |
@@ -11,6 +11,7 @@ config por variables de entorno → clientes de API → page objects → tests s
 | [csharp-xunit-playwright/](csharp-xunit-playwright/) | `dotnet test` | `--filter "Layer=api"` | `--filter "Scenario=US1-S03"` |
 | [java-restassured-selenium/](java-restassured-selenium/) | `./mvnw test` | `-Dgroups=api` | `-Dgroups=US1-S03` |
 | [python-pytest/](python-pytest/) | `uv run pytest` | `-m api` | `--scenario US1-S03` |
+| [k6-perf/](k6-perf/) (capa `perf`) | `for f in tests/perf/*.js; do k6 run "$f"; done` | — (todo es `perf`) | `k6 run tests/perf/US1-S08_consulta_post.js` |
 
 ## Antes de correr: la demo-app
 

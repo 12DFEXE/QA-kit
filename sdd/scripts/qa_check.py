@@ -41,7 +41,9 @@ import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-LAYERS = ("unit", "api", "e2e")
+LAYERS = ("unit", "api", "e2e", "perf")
+# un escenario perf tiene que decir cuánto: un número con su unidad (500 ms, 2 s, 1 %, 50 usuarios, 100 rps)
+PERF_THRESHOLD = re.compile(r"(?i)\d+(?:[.,]\d+)?\s*(ms|s\b|seg|segundos?|%|rps|req/s|tps|vus?\b|usuarios?|users?)")
 ID_TAG = re.compile(r"^@US(\d+)-S(\d{2,})$")
 # En código y reportes el ID puede aparecer como US1-S01, @US1-S01 o US1_S01.
 ID_IN_TEXT = re.compile(r"(?<![A-Za-z0-9])US(\d+)[-_]S(\d{2,})(?![0-9])")
@@ -82,6 +84,7 @@ class Scenario:
     layers: list[str] = field(default_factory=list)
     reqs: list[str] = field(default_factory=list)
     manual: bool = False
+    steps: str = ""  # texto de los pasos, para reglas que miran el contenido (umbral de perf)
 
     @property
     def id(self) -> str | None:
@@ -155,7 +158,8 @@ def parse_feature(path: Path, root: Path | None = None) -> list[Scenario]:
             sc.reqs = sorted({REQ_TAG.match(t).group(1) for t in all_tags if REQ_TAG.match(t)})
             sc.manual = any(t.lower() == "@manual" for t in all_tags)
             scenarios.append(sc)
-        # cualquier otra línea (pasos, tablas, docstrings) no afecta tags
+        elif scenarios and not in_examples and line and not line.startswith("#"):
+            scenarios[-1].steps += line + "\n"  # pasos, tablas y docstrings: no afectan tags
     return scenarios
 
 
@@ -234,7 +238,7 @@ def lint(qa_dir: Path, spec: Path | None) -> tuple[list[Scenario], list[Issue]]:
         elif len(sc.ids) > 1:
             issues.append(Issue("error", "E003", f"Escenario con más de un ID: {', '.join(sc.ids)}.", where))
         if not sc.layers:
-            issues.append(Issue("error", "E004", f"Escenario sin capa (@unit, @api o @e2e): '{sc.title}'.", where))
+            issues.append(Issue("error", "E004", f"Escenario sin capa (@unit, @api, @e2e o @perf): '{sc.title}'.", where))
         elif len(sc.layers) > 1:
             issues.append(Issue("error", "E005", f"Escenario con más de una capa: {', '.join(sc.layers)}.", where))
         if sc.id:
@@ -258,6 +262,8 @@ def lint(qa_dir: Path, spec: Path | None) -> tuple[list[Scenario], list[Issue]]:
             capa = row.get("capa", "").strip().lower().lstrip("@")
             if sc.layer and capa != sc.layer:
                 issues.append(Issue("error", "E012", f"{sid}: la capa del .feature (@{sc.layer}) no coincide con la Test Strategy ({capa or 'vacía'}).", where))
+            if sc.layer == "perf" and not PERF_THRESHOLD.search(" ".join([sc.title, sc.steps, row.get("escenario", "")])):
+                issues.append(Issue("error", "E023", f"{sid}: escenario de perf sin umbral medible (por ejemplo 'p95 < 500 ms con 20 usuarios'): sin un número no hay forma de decir si pasa.", where))
             matrix_reqs = sorted(set(REQ_IN_SPEC.findall(row.get("requisitos", ""))))
             if matrix_reqs != sc.reqs:
                 issues.append(Issue("error", "E022", f"{sid}: los requisitos del .feature ({', '.join(sc.reqs) or 'ninguno'}) no coinciden con la Test Strategy ({', '.join(matrix_reqs) or 'ninguno'}).", where))
@@ -412,14 +418,17 @@ def infer_layer(location: str) -> str | None:
 
 
 def verify(qa_dir: Path, tests: list[Path], result_files: list[Path],
-           manual: list[Path] | None = None) -> tuple[list[dict], list[Issue]]:
+           manual: list[Path] | None = None, layers: list[str] | None = None) -> tuple[list[dict], list[Issue]]:
+    """Estado de cada escenario. Con layers, solo los de esas capas (p. ej. un job de CI que corre solo perf)."""
     issues: list[Issue] = []
     scenarios = [s for s in load_scenarios(qa_dir) if s.id]
+    known = {s.id for s in scenarios}  # todos: un ID de otra capa no es un ID desconocido
+    if layers:
+        scenarios = [s for s in scenarios if s.layer in layers]
     locations = scan_tests(tests)
     results = parse_results(result_files)
     manual_runs = parse_manual_runs(manual or [])
     rows: list[dict] = []
-    known = {s.id for s in scenarios}
 
     for sc in scenarios:
         locs = locations.get(sc.id, [])
@@ -831,6 +840,7 @@ def main(argv: list[str] | None = None) -> int:
     pv.add_argument("--results", nargs="*", type=Path, default=[], help="reportes JUnit XML o TRX")
     pv.add_argument("--manual", nargs="*", type=Path, default=[], help="carpetas de manual/ (o archivos 03-ejecucion.md) con la ejecución manual")
     pv.add_argument("--strict", action="store_true", help="falla también si hay escenarios sin automatizar, sin resultado, omitidos o bloqueados")
+    pv.add_argument("--capas", nargs="+", choices=LAYERS, help="verificar solo los escenarios de estas capas (p. ej. un job que corre solo perf)")
     pv.add_argument("--json", action="store_true")
     pv.add_argument("--out")
 
@@ -929,7 +939,7 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         sys.stderr.write(f"No existe: {', '.join(missing)}\n")
         return 2
-    rows, issues = verify(a.qa_dir, a.tests, a.results, a.manual)
+    rows, issues = verify(a.qa_dir, a.tests, a.results, a.manual, a.capas)
     if a.json:
         _emit(json.dumps({"scenarios": rows, "issues": [asdict(i) for i in issues]}, ensure_ascii=False, indent=2), a.out)
     else:
