@@ -1,0 +1,4 @@
+{
+  "_comentario": "Umbral de cada escenario perf, el mismo de la Test Strategy. Un escenario sin pedidos medidos siempre falla.",
+  "US1-S08": {"p95_ms": 500, "errores_pct": 1}
+}

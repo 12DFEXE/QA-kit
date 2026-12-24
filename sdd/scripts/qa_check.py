@@ -69,7 +69,7 @@ SKIP_DIRS = {
     "__pycache__", "reports", "test-results", "playwright-report", "TestResults", ".gradle", ".idea", ".vs",
 }
 COMMENT_PREFIXES = ("//", "#", "/*", "*", "--")
-CODE_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".cs", ".java", ".kt", ".py", ".rb", ".go", ".php"}
+CODE_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".cs", ".java", ".kt", ".py", ".rb", ".go", ".php", ".jmx", ".scala"}
 
 
 # --------------------------------------------------------------------------- modelo

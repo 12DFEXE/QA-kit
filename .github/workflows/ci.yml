@@ -170,3 +170,45 @@ jobs:
           python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas perf
           --tests automation/k6-perf/tests
           --results automation/k6-perf/reports/junit-US1-S08.xml
+
+  jmeter-perf:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: automation/jmeter-perf
+    env:
+      JMETER_VERSION: "5.6.3"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/demo-app
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: ~/jmeter
+          key: jmeter-${{ env.JMETER_VERSION }}
+      - name: Instalar JMeter (verificado con SHA-512)
+        working-directory: .
+        run: |
+          if [ ! -x "$HOME/jmeter/apache-jmeter-$JMETER_VERSION/bin/jmeter" ]; then
+            mkdir -p "$HOME/jmeter" && cd "$HOME/jmeter"
+            base="https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-$JMETER_VERSION.tgz"
+            curl -fsSL -o jmeter.tgz "$base"
+            curl -fsSL -o jmeter.tgz.sha512 "$base.sha512"
+            echo "$(cut -d' ' -f1 jmeter.tgz.sha512)  jmeter.tgz" | sha512sum -c -
+            tar -xzf jmeter.tgz && rm jmeter.tgz jmeter.tgz.sha512
+          fi
+          echo "JMETER_HOME=$HOME/jmeter/apache-jmeter-$JMETER_VERSION" >> "$GITHUB_ENV"
+      - name: Tests del conversor
+        run: python3 -m unittest discover -s tests
+      - name: Escenarios de performance
+        run: python3 run.py
+      - name: Verificar escenarios (sdd)
+        if: always()
+        working-directory: .
+        run: >
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas perf
+          --tests automation/jmeter-perf/plans
+          --results automation/jmeter-perf/reports/junit-US1-S08.xml

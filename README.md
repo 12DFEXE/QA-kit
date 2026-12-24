@@ -13,7 +13,7 @@ Para ver el recorrido completo y en qué se diferencia cada módulo, abrí [docs
 | [onboarding/](onboarding/) | Leer los repos de una empresa nueva y armar el mapa para QA | `qa_onboard.py` + comando `/qa-onboard` |
 | [sdd/](sdd/) | Extensión de QA para GitHub Spec Kit: etapas `review`, `impact`, `bdd`, `tasks`, `gate`, `verify` y `report` | `specify extension add` + `qa_check.py` |
 | [manual/](manual/) | Workspace de prueba manual por historia: análisis, casos, ejecución, bugs y reporte | `qa_manual.py` |
-| [automation/](automation/) | Plantillas de automatización: TypeScript, C#, Java y Python, más performance con k6 | Playwright, xUnit, REST Assured, Selenium, pytest, k6 |
+| [automation/](automation/) | Plantillas de automatización: TypeScript, C#, Java y Python, más performance con k6 o JMeter | Playwright, xUnit, REST Assured, Selenium, pytest, k6, JMeter |
 
 ## Orden de uso
 
@@ -49,7 +49,7 @@ no quien automatiza. El mismo ID sigue al escenario en el `.feature`, el caso ma
 
 - Python 3.10+ para los scripts de `onboarding/`, `sdd/` y `manual/`, que no tienen dependencias.
 - Spec Kit (`specify`) para la extensión `sdd/`.
-- Para cada stack de `automation/`, lo que indique su README: Node 20+, .NET 10, JDK 21+, Python con `uv` o k6 para performance.
+- Para cada stack de `automation/`, lo que indique su README: Node 20+, .NET 10, JDK 21+, Python con `uv`, y k6 o JMeter (con Java 17+) para performance.
 - Para correr los ejemplos de automation: Node 20+ para la [demo-app](automation/demo-app/) local (ver [automation/README](automation/README.md)).
 
 ## Verificar el kit
