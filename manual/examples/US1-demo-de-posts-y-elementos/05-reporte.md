@@ -3,17 +3,17 @@
 ## Métricas
 
 <!-- qa-manual:metricas:inicio -->
-_Actualizado: 2026-12-23 23:51 por `qa_manual.py report` · última ejecución de cada caso._
+_Actualizado: 2026-12-24 01:29 por `qa_manual.py report` · última ejecución de cada caso._
 
 | Métrica | Valor |
 |---|---|
-| Casos | 6 (unit 0 · api 3 · e2e 2 · perf 1) |
-| Pasa / Falla / Bloqueado / No ejecutado | 4 / 0 / 0 / 2 |
-| Ejecución (Pasa + Falla sobre total) | 66.7% |
+| Casos | 8 (unit 0 · component 1 · api 4 · e2e 2 · perf 1) |
+| Pasa / Falla / Bloqueado / No ejecutado | 4 / 0 / 0 / 4 |
+| Ejecución (Pasa + Falla sobre total) | 50.0% |
 | Tasa de éxito (sobre ejecutados) | 100.0% |
 | Bugs abiertos / total | 0 / 1 |
 | Abiertos por severidad (Crít · Alta · Media · Baja) | 0 · 0 · 0 · 0 |
-| Prioridad Alta sin pasar | US1-S05 |
+| Prioridad Alta sin pasar | US1-S05, US1-S09 |
 | **Veredicto sugerido** | **APTO CON RIESGOS** |
 
 | ID | Último resultado |
@@ -23,7 +23,9 @@ _Actualizado: 2026-12-23 23:51 por `qa_manual.py report` · última ejecución d
 | US1-S03 | Pasa |
 | US1-S04 | Pasa |
 | US1-S05 | No ejecutado |
+| US1-S06 | No ejecutado |
 | US1-S08 | No ejecutado |
+| US1-S09 | No ejecutado |
 
 **Ciclos**
 
@@ -39,7 +41,9 @@ _Actualizado: 2026-12-23 23:51 por `qa_manual.py report` · última ejecución d
 | US1-S03 | Pasa | Pasa |
 | US1-S04 | Bloqueado | Pasa |
 | US1-S05 | — | — |
+| US1-S06 | — | — |
 | US1-S08 | — | — |
+| US1-S09 | — | — |
 
 **Prueba exploratoria**
 

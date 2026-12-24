@@ -20,6 +20,6 @@ $ARGUMENTS
    - una tarea por escenario automatizable, en su capa;
    - una tarea de ejecución manual por cada escenario `@manual`;
    - una tarea final de verificación.
-4. **Completar las rutas.** Spec Kit pide rutas exactas en cada tarea: según `plan.md` y la estructura del repo, agregá al final de cada tarea de automatización el archivo de test donde va (carpeta de su capa: unit, api o e2e). No cambies los IDs ni la capa.
+4. **Completar las rutas.** Si el proyecto tiene `.specify/qa-config.json`, cada tarea ya dice la carpeta de su capa y la guía (README del stack) que hay que seguir: completá solo el nombre del archivo de test. Una tarea que dice "la capa no tiene carpeta" se resuelve agregando la carpeta a la configuración (`qa_check.py config --init` o a mano), no inventando una. Sin configuración, según `plan.md` y la estructura del repo, agregá al final de cada tarea de automatización el archivo de test donde va (carpeta de su capa: unit, component, api, e2e o perf). No cambies los IDs ni la capa.
 5. **Dependencias.** Si un escenario necesita algo que se construye en otra tarea (un endpoint, una pantalla), dejá la tarea de QA después de esa tarea o anotá la dependencia; no marques `[P]` dos tareas que tocan el mismo archivo de test.
 6. **Informar**: cuántas tareas se agregaron, por capa, y cuáles son manuales. Próximo paso: `__SPECKIT_COMMAND_IMPLEMENT__` (antes corre `__SPECKIT_COMMAND_QA_GATE__`).

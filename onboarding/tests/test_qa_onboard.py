@@ -150,7 +150,7 @@ class LayerAndStackTests(unittest.TestCase):
             write(root, "tests/x.feature", "Feature: x")
             r = qa_onboard.scan_repo(root, 90)
         self.assertEqual(r["archivos_de_test"], 4)
-        self.assertEqual(r["tests_por_capa"], {"unit": 1, "api": 1, "e2e": 1, "perf": 0})
+        self.assertEqual(r["tests_por_capa"], {"unit": 1, "component": 0, "api": 1, "e2e": 1, "perf": 0})
 
     def test_stack_follows_the_dominant_language(self):
         base = {"frameworks_test": []}
@@ -227,7 +227,7 @@ class MonorepoAndCiTests(unittest.TestCase):
         by = {p["carpeta"]: p for p in r["proyectos"]}
         self.assertEqual(sorted(by), ["apps/web", "services/billing", "services/orders"])  # la raíz sin código no cuenta
         self.assertEqual(by["apps/web"]["stack_sugerido"], "typescript-playwright")
-        self.assertEqual(by["apps/web"]["tests_por_capa"], {"unit": 1, "api": 0, "e2e": 0, "perf": 0})
+        self.assertEqual(by["apps/web"]["tests_por_capa"], {"unit": 1, "component": 0, "api": 0, "e2e": 0, "perf": 0})
         self.assertEqual(by["services/orders"]["tests_por_capa"]["api"], 1)
         self.assertEqual(by["services/orders"]["stack_sugerido"], "java-restassured-selenium")
         self.assertEqual(by["services/billing"]["frameworks_app"], ["FastAPI"])
@@ -257,6 +257,29 @@ class MonorepoAndCiTests(unittest.TestCase):
         r = qa_onboard.scan_repo(self.repo, 90)
         self.assertEqual(r["ci_corre_tests"], ["dotnet test", "mvnw -B verify", "npm run test:unit", "npx playwright test", "uv run pytest"])
         self.assertIn("sí, corre tests", qa_onboard.to_markdown([r], 90))
+
+    def test_ci_security_tools_are_found(self):
+        write(self.repo, ".github/workflows/ci.yml", "steps:\n  - run: npm audit --audit-level=high\n"
+              "  - uses: github/codeql-action/init@v3\n  - uses: zaproxy/action-baseline@v0.12.0\n  # - run: snyk test\n")
+        write(self.repo, ".gitlab-ci.yml", "sec:\n  script:\n    - trivy fs .\n    - gitleaks detect\n")
+        write(self.repo, ".github/dependabot.yml", "version: 2\n")
+        r = qa_onboard.scan_repo(self.repo, 90)
+        self.assertEqual(r["seguridad_en_ci"], ["CodeQL", "Dependabot", "Gitleaks", "Trivy", "ZAP", "npm/yarn/pnpm audit"])
+        md = qa_onboard.to_markdown([r], 90)
+        self.assertIn("- **Seguridad en CI:** CodeQL, Dependabot", md)
+        self.assertNotIn("ningún análisis de seguridad", md)
+
+    def test_ci_without_security_is_alerted(self):
+        write(self.repo, ".github/workflows/ci.yml", "jobs:\n  test:\n    name: Seguridad y tests\n    steps:\n      - run: npm test\n")
+        r = qa_onboard.scan_repo(self.repo, 90)
+        self.assertEqual(r["seguridad_en_ci"], [])
+        self.assertIn("ci-sin-seguridad", [k for k, _ in qa_onboard.repo_alerts(r)])
+
+    def test_no_ci_has_no_security_alert(self):
+        r = qa_onboard.scan_repo(self.repo, 90)
+        keys = [k for k, _ in qa_onboard.repo_alerts(r)]
+        self.assertIn("sin-ci", keys)
+        self.assertNotIn("ci-sin-seguridad", keys)
 
     def test_layer_gaps(self):
         base = {"frameworks_app": [], "specs_api": [], "tests_por_capa": {"unit": 3, "api": 0, "e2e": 0}}
@@ -390,6 +413,9 @@ class FollowUpTests(unittest.TestCase):
         text = "\n".join(qa_onboard.start_commands([bare]))
         self.assertIn('cp -r "$QA_KIT_HOME/automation/typescript-playwright" "/r/web/qa/typescript-playwright"', text)
         self.assertIn("/r/web/qa/contracts", text)
+        self.assertIn('config --root "/r/web" --init --stack typescript-playwright --dir "qa/typescript-playwright"', text)
+        for template in set(qa_onboard.COMPONENT_TEMPLATES.values()):
+            self.assertTrue((kit / "automation" / "component" / template / "README.md").exists(), template)
         self.assertLess(md.index("## 7. Plan inicial"), md.index("### Para arrancar"))
         self.assertLess(md.index("### Para arrancar"), md.index("## 8. Preguntas"))
 
@@ -414,11 +440,13 @@ class ExistingAutomationTests(unittest.TestCase):
                 "tests_por_capa": {"unit": 0, "api": 0, "e2e": tests}, "reporte_junit": {"estado": junit, "donde": []}, **kw}
 
     def test_existing_tests_are_used_and_no_stack_is_copied(self):
-        r = self.repo("web", tests=12, junit="configurado")
+        r = self.repo("web", tests=12, junit="configurado", app=("Express",))
         text = "\n".join(qa_onboard.start_commands([r]))
         self.assertIn("**web** · automatización existente", text)
         self.assertIn("los casos nuevos van ahí", text)
         self.assertNotIn("cp -r", text)
+        self.assertIn('--init --dir "<carpeta del proyecto de tests>"', text)
+        self.assertIn('automation/component/node-test', text)  # app Express sin tests de componente
         section = "\n".join(qa_onboard.automation_section([r]))
         self.assertIn("| web | tiene automatización (12 archivos de test; Playwright) | configurado | usar ese proyecto", section)
 
@@ -451,6 +479,24 @@ class ExistingAutomationTests(unittest.TestCase):
         self.assertTrue(qa_onboard.REPORT_HINT.search("dotnet test --logger trx"))
 
 
+class ComponentLayerTests(unittest.TestCase):
+    """Componente: el servicio o el componente de UI levantado dentro del test, con dependencias simuladas."""
+
+    def test_component_by_folder_and_content(self):
+        L = qa_onboard.test_layer
+        self.assertEqual(L("tests/component/orders.test.ts", ""), "component")
+        self.assertEqual(L("Shop.Tests/Componentes/OrdersTests.cs", ""), "component")
+        self.assertEqual(L("Shop.Tests/OrdersEndpointTests.cs", "class X : IClassFixture<WebApplicationFactory<Program>>"), "component")
+        self.assertEqual(L("src/test/java/x/OrdersControllerTest.java", "@WebMvcTest(OrdersController.class) MockMvc mvc;"), "component")
+        self.assertEqual(L("test/orders.test.js", "const request = require('supertest'); request(app).post('/orders')"), "component")
+        self.assertEqual(L("src/Login.test.tsx", "import { render } from '@testing-library/react'"), "component")
+        self.assertEqual(L("tests/orders.spec.ts", "await request.post('/api/orders')"), "api")  # contra el entorno desplegado
+
+    def test_old_inventory_gets_component(self):
+        old = {"nombre": "x", "tests_por_capa": {"unit": 1, "api": 2, "e2e": 3, "perf": 0}}
+        self.assertEqual(qa_onboard.normalize(old)["tests_por_capa"]["component"], 0)
+
+
 class MoreToolsTests(unittest.TestCase):
     """Postman, JMeter, Gatling, Appium y Katalon, y la capa perf."""
 
@@ -480,7 +526,7 @@ class MoreToolsTests(unittest.TestCase):
             r = qa_onboard.scan_repo(root, 90)
         for tool in ("Appium", "Postman", "JMeter", "Gatling", "Katalon"):
             self.assertIn(tool, r["frameworks_test"], tool)
-        self.assertEqual(r["tests_por_capa"], {"unit": 0, "api": 1, "e2e": 2, "perf": 2})
+        self.assertEqual(r["tests_por_capa"], {"unit": 0, "component": 0, "api": 1, "e2e": 2, "perf": 2})
         self.assertEqual(r["archivos_de_test"], 5)
 
     def test_k6_script_in_a_perf_folder_counts_as_perf_test(self):
@@ -506,7 +552,7 @@ class MoreToolsTests(unittest.TestCase):
 
     def test_old_inventory_without_perf_is_completed(self):
         old = {"nombre": "x", "tests_por_capa": {"unit": 1, "api": 2, "e2e": 3}}
-        self.assertEqual(qa_onboard.normalize(old)["tests_por_capa"], {"unit": 1, "api": 2, "e2e": 3, "perf": 0})
+        self.assertEqual(qa_onboard.normalize(old)["tests_por_capa"], {"unit": 1, "component": 0, "api": 2, "e2e": 3, "perf": 0})
 
 
 if __name__ == "__main__":

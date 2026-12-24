@@ -32,4 +32,10 @@ test.describe('US1 · API de posts', () => {
 
     expect(response.status()).toBe(401);
   });
+
+  test('@US1-S09 crear un post con un token inválido devuelve 401', { tag: '@api' }, async ({ invalidTokenPosts }) => {
+    const response = await invalidTokenPosts.create(newPost());
+
+    expect(response.status()).toBe(401);
+  });
 });

@@ -88,12 +88,13 @@ K6_IMPORT = re.compile(r"""from\s+['"]k6(/[\w-]+)?['"]""")  # script de k6: un .
 K6_ENTRY = re.compile(r"export\s+(default\s+function|const\s+options)")  # el script que se corre, no una librería
 KATALON_CASE = re.compile(r"(^|/)Test Cases/.+\.tc$")  # casos de un proyecto Katalon Studio
 TEST_DIR_FILE = re.compile(r"\.[cm]?[jt]sx?$")  # cualquier .js/.ts dentro de __tests__/ (convención de Jest)
-LAYERS = ("unit", "api", "e2e", "perf")
+LAYERS = ("unit", "component", "api", "e2e", "perf")
 # capa por la ruta: carpetas o nombres que la dicen
 LAYER_PATH = (
     ("perf", re.compile(r"(^|[_.-])(perf|performance|load|loadtest|load-tests?|stress|soak|k6|jmeter|gatling|locust)([_.-]|$)", re.I)),
     ("e2e", re.compile(r"(^|[_.-])(e2e|end-to-end|ui|cypress|selenium|acceptance|browser)([_.-]|$)", re.I)),
-    ("api", re.compile(r"(^|[_.-])(api|apis|integration|integrations|contract|contracts|it|component)([_.-]|$)", re.I)),
+    ("component", re.compile(r"(^|[_.-])(component|components|componente|componentes)([_.-]|$)", re.I)),
+    ("api", re.compile(r"(^|[_.-])(api|apis|integration|integrations|contract|contracts|it)([_.-]|$)", re.I)),
     ("unit", re.compile(r"(^|[_.-])(unit|units)([_.-]|$)", re.I)),
 )
 TEST_PATH = re.compile(r"(^|/)(tests?|specs?|__tests__|e2e|testing)(/|$)", re.I)
@@ -101,8 +102,11 @@ TEST_PATH = re.compile(r"(^|/)(tests?|specs?|__tests__|e2e|testing)(/|$)", re.I)
 LAYER_CONTENT = (
     ("perf", re.compile(r"from\s+['\"]k6|k6/http|HttpUser|from\s+locust|io\.gatling|jmeterTestPlan", re.I)),
     ("e2e", re.compile(r"appium|AppiumBy|AppiumDriver|XCUITest|UiAutomator|cypress|selenium|webdriver|puppeteer|page\.goto|\.goto\(|IWebDriver|ChromeDriver|browser\.new_page|\bpage\.(click|locator|fill)", re.I)),
-    ("api", re.compile(r"supertest|rest-?assured|RestAssured|httpx|\brequests\.(get|post|put|delete)|axios|HttpClient|WebApplicationFactory|MockMvc"
-                       r"|TestRestTemplate|WebTestClient|APIRequestContext|request\.(get|post|put|delete)\(|\bfetch\(|net/http/httptest", re.I)),
+    # componente: el servicio o el componente de UI levantado dentro del test, con sus dependencias simuladas
+    ("component", re.compile(r"WebApplicationFactory|MockMvc|@WebMvcTest|@SpringBootTest|TestRestTemplate|WebTestClient|supertest"
+                             r"|net/http/httptest|TestClient\(app\)|@testing-library/(react|vue|angular|svelte)|\bmount\(|experimental-ct", re.I)),
+    ("api", re.compile(r"rest-?assured|RestAssured|httpx|\brequests\.(get|post|put|delete)|axios|HttpClient"
+                       r"|APIRequestContext|request\.(get|post|put|delete)\(|\bfetch\(", re.I)),
 )
 CI_FILES = {
     ".gitlab-ci.yml": "GitLab CI", "azure-pipelines.yml": "Azure Pipelines", "Jenkinsfile": "Jenkins",
@@ -147,6 +151,28 @@ CI_TEST_CMD = re.compile(
     r"|(?:npx\s+)?(?:jest|vitest|cypress\s+run|mocha)\b|dotnet\s+test|mvnw?\s+[^\n]*?\b(?:test|verify|integration-test)\b"
     r"|(?:\./)?gradlew?\s+[^\n]*?\b(?:test|check|integrationTest)\b|(?:uv\s+run\s+|poetry\s+run\s+|python3?\s+-m\s+)?pytest|python3?\s+-m\s+unittest"
     r"|tox\b|nox\b|go\s+test|rspec|phpunit|newman\s+run|k6\s+run|robot\s)", re.I)
+# análisis de seguridad en un pipeline: (herramienta, patrón)
+CI_SECURITY = [
+    ("npm/yarn/pnpm audit", r"\b(?:npm|yarn|pnpm)\s+audit\b"),
+    ("pip-audit", r"\bpip-audit\b"),
+    ("Safety", r"\bsafety\s+(?:check|scan)\b"),
+    ("dotnet list package --vulnerable", r"\bdotnet\s+list\b[^\n]*--vulnerable"),
+    ("OWASP Dependency-Check", r"\bdependency-check\b"),
+    ("Snyk", r"\bsnyk\b"),
+    ("Trivy", r"\btrivy\b"),
+    ("Grype", r"\bgrype\b"),
+    ("Semgrep", r"\bsemgrep\b"),
+    ("CodeQL", r"\bcodeql-action\b|\bcodeql\s+database\b"),
+    ("ZAP", r"\bzaproxy\b|\bzap-(?:baseline|full-scan|api-scan)(?:\.py)?\b|\bzap\.sh\b"),
+    ("Bandit", r"\bbandit\b"),
+    ("gosec", r"\bgosec\b"),
+    ("Gitleaks", r"\bgitleaks\b"),
+    ("TruffleHog", r"\btrufflehog\b"),
+    ("OSV-Scanner", r"\bosv-scanner\b"),
+    ("Checkov", r"\bcheckov\b"),
+    ("tfsec", r"\btfsec\b"),
+]
+CI_SECURITY_RE = [(name, re.compile(rx, re.I)) for name, rx in CI_SECURITY]
 BACKEND_APPS = {"Express", "NestJS", "Fastify", "Koa", "ASP.NET Core", "Spring Boot", "Quarkus", "Micronaut", "Django", "Flask", "FastAPI", "GraphQL"}
 FRONTEND_APPS = {"React", "Next.js", "Vue", "Nuxt", "Angular", "Svelte"}
 MANIFEST_NAMES = ("package.json", "pom.xml", "build.gradle", "build.gradle.kts", "pyproject.toml", "go.mod", "Pipfile", "setup.cfg", "Cargo.toml")
@@ -283,7 +309,7 @@ def classify(deps: set[str]) -> tuple[list[str], list[str]]:
 
 
 def test_layer(rel: str, text: str) -> str:
-    """unit, api, e2e o perf: primero por la ruta (tests/api/...), después por lo que usa el test. Sin señales, unit."""
+    """unit, component, api, e2e o perf: primero por la ruta (tests/api/...), después por lo que usa el test. Sin señales, unit."""
     parts = rel.split("/")
     if re.search(r"IT\.(java|kt)$", parts[-1]):
         return "api"
@@ -389,6 +415,7 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
     secret_content: list[str] = []
     state: dict = {}
     ci_commands: set[str] = set()
+    ci_security: set[str] = set()
     manifest_deps: dict[str, set[str]] = {}   # carpeta del manifiesto → dependencias
     files: list[tuple[str, str | None, str | None]] = []  # (ruta, lenguaje, capa si es test)
     report_hints: set[str] = set()  # archivos que configuran un reporte JUnit XML o TRX
@@ -445,6 +472,9 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
                 if line.lstrip().startswith("#"):
                     continue
                 ci_commands.update(re.sub(r"\s+", " ", m.group(1).strip()) for m in CI_TEST_CMD.finditer(line))
+                ci_security.update(tool for tool, rx in CI_SECURITY_RE if rx.search(line))
+        if rel in (".github/dependabot.yml", ".github/dependabot.yaml"):
+            ci_security.add("Dependabot")
         files.append((rel, lang, layer))
         if (is_ci or REPORT_CONFIG.match(name) or f.suffix in (".csproj", ".runsettings")) and REPORT_HINT.search(read(f)):
             report_hints.add(rel)
@@ -477,6 +507,7 @@ def scan_repo(repo: Path, churn_days: int) -> dict:
         "ids_del_kit": len(kit_ids),
         "ci": sorted(set(ci)),
         "ci_corre_tests": sorted(ci_commands)[:15],
+        "seguridad_en_ci": sorted(ci_security),
         "reporte_junit": junit_report(sorted(report_hints), test, sorted(ci_commands)),
         "proyectos": projects(manifest_deps, files),
         "contenedores_infra": sorted(containers)[:20],
@@ -594,6 +625,9 @@ def repo_alerts(r: dict) -> list[tuple[str, str]]:
     elif not r["ci_corre_tests"]:
         out.append(("ci-sin-tests", "el CI no corre ningún test (no se encontró `npm test`, `dotnet test`, `mvn test`, "
                                     "`pytest`, `playwright test` ni similares; pueden estar en un script aparte: confirmarlo)."))
+    if r["ci"] and not r["seguridad_en_ci"]:
+        out.append(("ci-sin-seguridad", "el CI no corre ningún análisis de seguridad (dependencias vulnerables, SAST, DAST "
+                                        "ni búsqueda de secretos; tampoco hay Dependabot): confirmarlo, puede estar en un script aparte o en otra herramienta."))
     if sum(r["tests_por_capa"].values()) and r["reporte_junit"]["estado"] == "no detectado":
         out.append(("sin-reporte-junit", "tiene tests pero no se encontró un reporte JUnit XML o TRX configurado (lo necesita `sdd verify`): confirmarlo."))
     for gap in layer_gaps(r):
@@ -621,7 +655,7 @@ def repo_alerts(r: dict) -> list[tuple[str, str]]:
     return out
 
 
-DEFAULTS = {"archivos_de_test": 0, "ci": [], "ci_corre_tests": [], "proyectos": [], "readme": True, "git": {},
+DEFAULTS = {"archivos_de_test": 0, "ci": [], "ci_corre_tests": [], "seguridad_en_ci": [], "proyectos": [], "readme": True, "git": {},
             "posibles_secretos_versionados": [], "posibles_secretos_en_contenido": [], "recortado": False,
             "frameworks_app": [], "frameworks_test": [], "specs_api": [], "lenguajes": {}, "tests_por_capa": None,
             "reporte_junit": {"estado": "no detectado", "donde": []}}
@@ -658,6 +692,12 @@ def compare(previous: dict, repos: list[dict]) -> list[str]:
             changes.append(f"el CI ahora corre {', '.join(f'`{c}`' for c in added)}")
         if removed:
             changes.append(f"el CI ya no corre {', '.join(f'`{c}`' for c in removed)}")
+        sec_added = sorted(set(b["seguridad_en_ci"]) - set(a["seguridad_en_ci"]))
+        sec_removed = sorted(set(a["seguridad_en_ci"]) - set(b["seguridad_en_ci"]))
+        if sec_added:
+            changes.append(f"seguridad nueva en CI: {', '.join(sec_added)}")
+        if sec_removed:
+            changes.append(f"el CI ya no corre {', '.join(sec_removed)}")
         prev_keys = {k for k, _ in repo_alerts(a)}
         cur = repo_alerts(b)
         cur_keys = {k for k, _ in cur}
@@ -673,6 +713,10 @@ def compare(previous: dict, repos: list[dict]) -> list[str]:
 
 
 STACK_DIRS = ("typescript-playwright", "csharp-xunit-playwright", "java-restassured-selenium", "python-pytest")
+# plantilla de tests de componente según el framework de la app (van en el repo de la app, junto al código)
+COMPONENT_TEMPLATES = {"Express": "node-test", "NestJS": "node-test", "Fastify": "node-test", "Koa": "node-test",
+                       "ASP.NET Core": "dotnet-webapplicationfactory", "Spring Boot": "java-spring-mockmvc",
+                       "FastAPI": "python-fastapi", "Flask": "python-fastapi", "Django": "python-fastapi"}
 
 
 def targets(repos: list[dict]) -> list[tuple[dict, str, Path, dict, str]]:
@@ -715,18 +759,25 @@ def start_commands(repos: list[dict]) -> list[str]:
         dest = path.as_posix()
         has_tests = sum((target.get("tests_por_capa") or {}).values()) > 0
         lines += [f"**{label}** · " + ("automatización existente" if has_tests else f"stack `{stack}`"), "", "```bash"]
+        config = f'python "$QA_KIT_HOME/sdd/scripts/qa_check.py" config --root "{dest}" --init'
         if has_tests:
             lines.append("# ya tiene proyecto de tests: los casos nuevos van ahí, con el ID @US<n>-S<nn> en el nombre (no copiar un stack)")
             if r["reporte_junit"]["estado"] == "no detectado":
                 lines.append("# configurar la suite para que deje un reporte JUnit XML o TRX: es lo que lee sdd verify")
+            lines.append(f'{config} --dir "<carpeta del proyecto de tests>"   # después completar carpetas, resultados y comandos')
         elif stack in STACK_DIRS:
             if r["nombre"] not in tr and [t for t in tr if t != r["nombre"]]:
                 lines.append("# si los tests de este repo viven en un repo de tests aparte, usá ese y salteá estas 3 líneas")
             lines += [f'cp -r "$QA_KIT_HOME/automation/{stack}" "{dest}/qa/{stack}"',
                       f'cp -r "$QA_KIT_HOME/automation/contracts" "{dest}/qa/contracts"   # los stacks buscan <stack>/../contracts',
-                      f'cp "{dest}/qa/{stack}/.env.example" "{dest}/qa/{stack}/.env"   # completar QA_USER / QA_PASSWORD; no se commitea']
+                      f'cp "{dest}/qa/{stack}/.env.example" "{dest}/qa/{stack}/.env"   # completar QA_USER / QA_PASSWORD; no se commitea',
+                      f'{config} --stack {stack} --dir "qa/{stack}"   # dónde va cada capa: sdd tasks y verify lo leen']
         else:
             lines.append("# stack a definir: el lenguaje del repo no tiene stack propio en el kit; para API sirve cualquiera de los 4")
+        component = next((COMPONENT_TEMPLATES[f] for f in target.get("frameworks_app") or [] if f in COMPONENT_TEMPLATES), None)
+        if component and not (target.get("tests_por_capa") or {}).get("component"):
+            lines.append(f'# tests de componente ({", ".join(target["frameworks_app"])}): patrón en "$QA_KIT_HOME/automation/component/{component}" '
+                         "(van en el repo de la app, junto al código)")
         lines += [f'cd "{dest}" && specify extension add --dev "$QA_KIT_HOME/sdd"   # si el repo usa Spec Kit',
                   f'python "$QA_KIT_HOME/manual/scripts/qa_manual.py" new US1 "<primera historia>" --root "{dest}/qa/manual"',
                   "```", ""]
@@ -742,7 +793,7 @@ def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None =
         "",
         "## 1. Repositorios",
         "",
-        "| Repo | Lenguajes | App | Tests (frameworks) | Archivos de test | Unit / API / E2E / Perf | CI | Specs API | Contenedores | Stack sugerido del kit |",
+        "| Repo | Lenguajes | App | Tests (frameworks) | Archivos de test | Unit / Comp / API / E2E / Perf | CI | Specs API | Contenedores | Stack sugerido del kit |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in repos:
@@ -777,13 +828,14 @@ def to_markdown(repos: list[dict], churn_days: int, warnings: list[str] | None =
         lines.append(f"- **CI:** {', '.join(r['ci']) or '—'}")
         if r["ci"]:
             lines.append(f"- **Tests en CI:** {', '.join(f'`{c}`' for c in r['ci_corre_tests']) or 'ninguno encontrado'}")
+            lines.append(f"- **Seguridad en CI:** {', '.join(r['seguridad_en_ci']) or 'ninguna encontrada'}")
         lines.append(f"- **Contenedores / infra:** {', '.join(r['contenedores_infra'][:8]) or '—'}")
         lines.append(f"- **Specs de API:** {', '.join(r['specs_api'][:8]) or '—'}")
         for path, names in r["variables_de_entorno"].items():
             lines.append(f"- **Variables de entorno** ({path}): {', '.join(names) or '—'}")
         if r["proyectos"]:
             lines += ["", f"Proyectos ({len(r['proyectos'])}):", "",
-                      "| Carpeta | Lenguajes | App | Tests (frameworks) | Unit / API / E2E / Perf | Stack sugerido |", "|---|---|---|---|---|---|"]
+                      "| Carpeta | Lenguajes | App | Tests (frameworks) | Unit / Comp / API / E2E / Perf | Stack sugerido |", "|---|---|---|---|---|---|"]
             for pr in r["proyectos"]:
                 c = pr["tests_por_capa"]
                 lines.append(f"| `{_cell(pr['carpeta'])}` | {', '.join(pr['lenguajes']) or '—'} | {', '.join(pr['frameworks_app']) or '—'} | "

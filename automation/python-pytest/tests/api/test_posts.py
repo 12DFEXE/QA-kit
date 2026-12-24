@@ -39,3 +39,14 @@ def test_crear_post_sin_token_devuelve_401(anonymous_posts_client: PostsClient) 
     response = anonymous_posts_client.create(new_post())
 
     assert response.status_code == 401
+
+
+@pytest.mark.scenario("US1-S09")
+def test_crear_post_con_token_invalido_devuelve_401() -> None:
+    client = PostsClient(token="token-invalido-qa-kit")
+    try:
+        response = client.create(new_post())
+    finally:
+        client.close()
+
+    assert response.status_code == 401

@@ -1,0 +1,10 @@
+{
+  "name": "qa-kit-component-node",
+  "private": true,
+  "description": "Tests de componente (capa component) con node:test: la app se levanta dentro del test, con sus dependencias reemplazadas por dobles.",
+  "scripts": {
+    "pretest": "node -e \"require('node:fs').mkdirSync('reports', { recursive: true })\"",
+    "test": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=reports/junit.xml \"test/**/*.test.js\""
+  },
+  "engines": { "node": ">=22" }
+}

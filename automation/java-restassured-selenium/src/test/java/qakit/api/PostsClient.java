@@ -29,6 +29,11 @@ public final class PostsClient {
     }
 
     /** Cliente SIN token, para probar los 401. */
+    /** Cliente con un token que el servidor no emitió, para probar el rechazo. */
+    public static PostsClient withToken(String token) {
+        return new PostsClient(token);
+    }
+
     public static PostsClient anonymous() {
         return new PostsClient(null);
     }

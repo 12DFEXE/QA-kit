@@ -38,10 +38,30 @@ lo manual se registra en `manual/` y `sdd verify` y `report` cierran con el vere
 
 `onboarding` lo responde por repo en la sección **«¿Ya hay automatización?»** del mapa: si hay proyecto de tests, si deja reporte JUnit/TRX y qué hacer.
 
+En los dos casos, `.specify/qa-config.json` le dice a `sdd` **dónde** va el test de cada capa, qué guía seguir y dónde quedan los resultados
+(`qa_check.py config --init`, ver [sdd](sdd/README.md)). Con eso, `sdd tasks` le indica al agente la carpeta exacta de cada test y `verify` encuentra solo tests y reportes,
+aunque estén en otro repo clonado al lado. `onboarding` deja el comando listo en «Para arrancar».
+
+## Niveles de prueba y capas del kit
+
+| Nivel | Capa | Qué se prueba | Plantilla en `automation/` |
+|---|---|---|---|
+| Unitario | `unit` | Una función o una clase, sin I/O | — (la escribe desarrollo con el framework del repo) |
+| Componente | `component` | Un servicio o un componente de UI entero, levantado en el test con sus dependencias simuladas. No necesita entorno | [component/](automation/component/): Node, .NET, Java y Python (va en el repo de la app) |
+| Integración y API | `api` | El sistema desplegado, por su API, con sus dependencias reales (base, otros servicios, login) | Los 4 stacks |
+| End-to-end | `e2e` | Recorridos del usuario por la UI integrada | Los 4 stacks |
+| Performance | `perf` | Tiempo de respuesta y errores bajo carga, con umbral numérico | `k6-perf`, `jmeter-perf` |
+
+"Funcional" no es una capa: es el tipo de casi todos los escenarios, en cualquier capa. Lo exploratorio, la regresión por ciclos y la UAT viven en `manual/`.
+
+**Regresión** tampoco es una capa: es volver a correr escenarios que ya existen. Se marca con una etiqueta (`@regresion`) en los escenarios que entran en la suite de regresión, en cualquier capa; `verify --etiqueta regresion` verifica solo esos, y en `manual/` cada pasada es un ciclo (R1, R2…).
+
+**Seguridad** tampoco es una capa, es un tipo: el escenario va en su capa y lleva la etiqueta `@seguridad`. Los casos funcionales (sin sesión, token inválido, datos de otro usuario) van en `api` o `e2e`, en el stack del equipo; el escaneo pasivo de la aplicación desplegada (DAST) lo hace [automation/zap-security](automation/zap-security/) y lleva además `@dast`. `sdd review` pregunta por los casos de seguridad que la spec no define, `lint` avisa si hay riesgo Alto de seguridad sin escenarios `@seguridad` (W022), `report` los cuenta aparte y `onboarding` avisa si el CI de un repo no corre ningún análisis de seguridad.
+
 ## Regla clave
 
 Cada escenario tiene un **ID único** con el formato `@US<n>-S<nn>` (por ejemplo `@US12-S03`)
-y se prueba en **una sola capa**: unit, API, E2E o perf (performance). La capa la define la **Test Strategy** de la historia,
+y se prueba en **una sola capa**: unit, component, API, E2E o perf (performance). La capa la define la **Test Strategy** de la historia,
 no quien automatiza. El mismo ID sigue al escenario en el `.feature`, el caso manual, el test automatizado, el bug y el reporte.
 `qa_check.py lint` (en sdd) y `qa_manual.py check` (en manual) verifican esta regla automáticamente.
 
@@ -49,7 +69,7 @@ no quien automatiza. El mismo ID sigue al escenario en el `.feature`, el caso ma
 
 - Python 3.10+ para los scripts de `onboarding/`, `sdd/` y `manual/`, que no tienen dependencias.
 - Spec Kit (`specify`) para la extensión `sdd/`.
-- Para cada stack de `automation/`, lo que indique su README: Node 20+, .NET 10, JDK 21+, Python con `uv`, y k6 o JMeter (con Java 17+) para performance.
+- Para cada stack de `automation/`, lo que indique su README: Node 20+, .NET 10, JDK 21+, Python con `uv`, k6 o JMeter (con Java 17+) para performance, y ZAP o Docker para el escaneo de seguridad.
 - Para correr los ejemplos de automation: Node 20+ para la [demo-app](automation/demo-app/) local (ver [automation/README](automation/README.md)).
 
 ## Verificar el kit

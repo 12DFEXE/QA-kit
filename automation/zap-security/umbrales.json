@@ -1,0 +1,4 @@
+{
+  "_ayuda": "Riesgo desde el que falla cada escenario: Alto, Medio, Bajo o Informativo. Un escaneo que no recorrió ninguna URL siempre falla.",
+  "US2-S05": {"falla_desde": "Alto"}
+}

@@ -44,7 +44,7 @@ FILES = ("01-analisis.md", "02-casos.md", "03-ejecucion.md", "04-bugs.md", "05-r
 
 ID_RE = re.compile(r"^@?US(\d+)-S(\d{2,})$")
 US_RE = re.compile(r"^US(\d+)$", re.I)
-LAYERS = ("unit", "api", "e2e", "perf")
+LAYERS = ("unit", "component", "api", "e2e", "perf")
 PRIORITIES = ("alta", "media", "baja")
 RESULTS = {"pasa": "Pasa", "falla": "Falla", "bloqueado": "Bloqueado", "no ejecutado": "No ejecutado"}
 SEVERITIES = ("crítica", "alta", "media", "baja")
@@ -356,7 +356,7 @@ def cmd_check(folder: Path) -> list[Issue]:
             issues.append(Issue("warning", "M003", f"{sid} no pertenece a la historia {us}.", where))
         capa = c.get("capa", "").lower().strip("@ ")
         if capa not in LAYERS:
-            issues.append(Issue("error", "M004", f"{sid}: la capa debe ser una sola de unit, api, e2e o perf (tiene {c.get('capa', '')!r}).", where))
+            issues.append(Issue("error", "M004", f"{sid}: la capa debe ser una sola de unit, component, api, e2e o perf (tiene {c.get('capa', '')!r}).", where))
         prio = c.get("prioridad", "").lower()
         if prio and prio not in PRIORITIES:
             issues.append(Issue("warning", "M005", f"{sid}: prioridad {c.get('prioridad')!r} no es Alta, Media ni Baja.", where))
@@ -731,8 +731,8 @@ def story_folders(root: Path) -> list[Path]:
 
 
 def _by_layer(por_capa: dict) -> str:
-    """unit 0 · api 3 · e2e 2, y perf solo si la historia tiene escenarios de perf (los reportes viejos no cambian)."""
-    return " · ".join(f"{l} {por_capa.get(l, 0)}" for l in LAYERS if l != "perf" or por_capa.get(l))
+    """unit 0 · api 3 · e2e 2; component y perf solo si la historia los tiene (los reportes viejos no cambian)."""
+    return " · ".join(f"{l} {por_capa.get(l, 0)}" for l in LAYERS if l not in ("component", "perf") or por_capa.get(l))
 
 
 def summary(root: Path) -> dict:

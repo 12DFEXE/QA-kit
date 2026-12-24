@@ -1,3 +1,5 @@
+from urllib.parse import urlparse
+
 from playwright.sync_api import Page
 
 
@@ -11,3 +13,7 @@ class SecurePage:
     def open(self) -> "SecurePage":
         self.page.goto("/secure")
         return self
+
+    @property
+    def current_path(self) -> str:
+        return urlparse(self.page.url).path

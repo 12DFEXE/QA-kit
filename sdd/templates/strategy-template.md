@@ -16,15 +16,18 @@
 | Capa | Qué se prueba ahí | Herramienta |
 |---|---|---|
 | unit | Reglas y cálculos aislados | <framework del repo> |
+| component | El servicio o el componente de UI solo, con dependencias simuladas (corre en cada PR) | <framework del repo> |
 | api | Contratos, códigos de estado, validaciones, permisos | <stack de automation/> |
 | e2e | Recorridos de usuario de punta a punta por la UI | <stack de automation/> |
 | perf | Tiempo de respuesta y errores bajo carga, con umbral y carga explícitos (solo si la spec pide rendimiento) | <k6 u otra herramienta del equipo> |
+
+**Seguridad** (tipo de prueba, no capa; etiqueta `@seguridad`): <qué casos de seguridad hay y en qué capa: sin sesión, token inválido, datos de otro usuario, escaneo DAST con `@dast`; o por qué no aplica>
 
 ## 3. Matriz de escenarios
 
 | ID | Escenario | Capa | Requisitos | Prioridad |
 |---|---|---|---|---|
-| US<n>-S01 | <comportamiento observable> | <unit\|api\|e2e> | FR-001 | <Alta\|Media\|Baja> |
+| US<n>-S01 | <comportamiento observable> | <unit\|component\|api\|e2e\|perf> | FR-001 | <Alta\|Media\|Baja> |
 
 ## 4. Entornos y datos
 

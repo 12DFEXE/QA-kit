@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Servicio de ejemplo: replica la validación del alta de posts de la demo-app para mostrar el patrón.
+       En tu proyecto, el componente es tu servicio y este proyecto no hace falta. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

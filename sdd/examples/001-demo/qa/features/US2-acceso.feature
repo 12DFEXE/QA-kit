@@ -18,3 +18,15 @@ Característica: US2 · Acceso con usuario y clave
     Dado que ingresé (sesión reutilizada, sin pasar por la pantalla de login)
     Cuando abro el área privada
     Entonces veo "Hola, <mi usuario>"
+
+  @US2-S04 @e2e @seguridad @FR-007
+  Escenario: Sin sesión, el área privada redirige al login
+    Dado que no ingresé
+    Cuando abro el área privada
+    Entonces estoy en la página de login
+
+  @US2-S05 @e2e @seguridad @dast @FR-009
+  Escenario: El escaneo pasivo de seguridad no encuentra alertas de riesgo Alto
+    Dado que la aplicación está desplegada
+    Cuando corro un escaneo pasivo de sus páginas y su API
+    Entonces no hay alertas de riesgo Alto

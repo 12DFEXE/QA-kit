@@ -26,7 +26,20 @@ Característica: US1 · API de posts
     Entonces el p95 del tiempo de respuesta es menor a 500 ms
     Y menos del 1 % de las respuestas son errores
 
-  @US1-S05 @api @FR-005
+  @US1-S05 @api @seguridad @FR-005
   Escenario: Crear un post sin token devuelve 401
     Cuando envío POST /api/posts sin token
+    Entonces la respuesta es 401
+
+  @US1-S06 @component @FR-010
+  Escenario: Crear un post con datos inválidos devuelve 400 con el detalle y no lo guarda
+    Dado el servicio de posts levantado dentro del test, con el store reemplazado por un doble
+    Cuando envío POST /api/posts con userId 0 y title vacío, con un token válido
+    Entonces la respuesta es 400
+    Y el detalle nombra userId y title
+    Y el store no guardó nada
+
+  @US1-S09 @api @seguridad @FR-005
+  Escenario: Crear un post con un token inválido devuelve 401
+    Cuando envío POST /api/posts con un token que el servidor no emitió
     Entonces la respuesta es 401

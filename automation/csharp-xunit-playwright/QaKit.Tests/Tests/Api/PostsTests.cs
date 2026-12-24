@@ -61,6 +61,17 @@ public sealed class PostsTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    [Fact(DisplayName = "@US1-S09 crear un post con un token inválido devuelve 401")]
+    [Trait(Layer.Name, Layer.Api), Trait(Scenario.Name, "US1-S09")]
+    public async Task CreatePostWithInvalidToken()
+    {
+        using var forged = new PostsClient(output, token: "token-invalido-qa-kit");
+
+        var response = await forged.CreateAsync(PostBuilder.New());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     public async Task DisposeAsync()
     {
         await _data.CleanupAsync();

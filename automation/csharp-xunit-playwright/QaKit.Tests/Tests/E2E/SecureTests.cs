@@ -19,4 +19,16 @@ public sealed class SecureTests(BrowserFixture browser) : IClassFixture<BrowserF
 
         await Expect(secure.Welcome).ToHaveTextAsync($"Hola, {TestEnv.Credentials().Username}");
     }, authenticated: true);
+
+    // authenticated: false → contexto sin cookies: nadie ingresó.
+    [Fact(DisplayName = "@US2-S04 sin sesión el área privada redirige al login")]
+    [Trait(Layer.Name, Layer.E2E), Trait(Scenario.Name, "US2-S04")]
+    public Task AnonymousIsRedirectedToLogin() => browser.RunAsync(async page =>
+    {
+        var secure = new SecurePage(page);
+
+        await secure.OpenAsync();
+
+        Assert.Equal("/login", secure.CurrentPath);
+    });
 }

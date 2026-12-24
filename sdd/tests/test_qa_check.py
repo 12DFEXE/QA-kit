@@ -265,11 +265,161 @@ class PerfLayerTests(VerifyTests):
         self.assertEqual(qa_check.main(["verify", "--qa-dir", str(self.qa), "--results", str(junit), "--capas", "perf", "--strict"]), 0)
         self.assertEqual(qa_check.main(["verify", "--qa-dir", str(self.qa), "--results", str(junit), "--strict"]), 1)
 
+    def test_component_layer_is_valid(self):
+        self.feature(FEATURE_OK.replace("@US1-S02 @e2e @FR-002", "@US1-S02 @component @FR-002"))
+        self.strategy_row("US1-S02", "| US1-S02 | dos | component | FR-002 | Media |")
+        self.assertEqual(codes(qa_check.lint(self.qa, self.spec)[1]), [])
+
     def test_steps_do_not_leak_between_scenarios(self):
         self.add_perf("consultar")  # el umbral está en sus pasos
         scs = {s.id: s for s in qa_check.load_scenarios(self.qa)}
         self.assertIn("500 ms", scs["US1-S03"].steps)
         self.assertNotIn("500 ms", scs["US1-S01"].steps)
+
+
+
+class SecurityTests(VerifyTests):
+    IMPACT = "\n## Impacto\n\n| Área | Cambio | Riesgo | Motivo |\n|---|---|---|---|\n| Login | Nuevo | Alto | Credenciales |\n"
+
+    def with_impact(self, risk="Alto"):
+        path = self.qa / "strategy.md"
+        path.write_text(path.read_text(encoding="utf-8") + self.IMPACT.replace("Alto", risk), encoding="utf-8")
+
+    def test_high_security_risk_without_security_scenario_warns(self):
+        self.with_impact()
+        self.assertIn("W022", codes(qa_check.lint(self.qa, self.spec)[1]))
+
+    def test_security_tag_clears_w022(self):
+        self.with_impact()
+        self.feature(FEATURE_OK.replace("@US1-S01 @api @FR-001", "@US1-S01 @api @seguridad @FR-001"))
+        scenarios, issues = qa_check.lint(self.qa, self.spec)
+        self.assertNotIn("W022", codes(issues))
+        self.assertTrue({s.id: s for s in scenarios}["US1-S01"].security)
+
+    def test_medium_risk_does_not_warn(self):
+        self.with_impact("Medio")
+        self.assertNotIn("W022", codes(qa_check.lint(self.qa, self.spec)[1]))
+
+    def test_security_is_not_a_layer(self):
+        self.feature(FEATURE_OK.replace("@US1-S01 @api @FR-001", "@US1-S01 @seguridad @FR-001"))
+        self.assertIn("E004", codes(qa_check.lint(self.qa, self.spec)[1]))
+
+    def test_verify_tag_filters(self):
+        self.feature(FEATURE_OK.replace("@US1-S02 @e2e @FR-002", "@US1-S02 @e2e @dast @FR-002"))
+        only = [r["id"] for r in qa_check.verify(self.qa, [self.tests], [], tags=["dast"])[0]]
+        without = [r["id"] for r in qa_check.verify(self.qa, [self.tests], [], skip_tags=["@DAST"])[0]]
+        self.assertEqual((only, without), (["US1-S02"], ["US1-S01"]))
+        args = ["verify", "--qa-dir", str(self.qa), "--tests", str(self.tests), "--strict"]
+        self.assertEqual(qa_check.main(args + ["--sin-etiqueta", "dast"]), 1)  # US1-S01 sin resultado
+        self.assertEqual(qa_check.main(args + ["--etiqueta", "dast"]), 1)
+
+    def test_yaml_plan_counts_as_automation(self):
+        (self.tests / "zap").mkdir()
+        (self.tests / "zap" / "US1-S02_escaneo.yaml").write_text(
+            "# un comentario no cuenta\njobs:\n  - type: report\n    parameters:\n      reportFile: zap-US1-S02.json\n", encoding="utf-8")
+        rows, _ = qa_check.verify(self.qa, [self.tests], [])
+        self.assertTrue({r["id"]: r for r in rows}["US1-S02"]["automatizado_en"])
+
+    def test_report_counts_security_scenarios(self):
+        self.feature(FEATURE_OK.replace("@US1-S01 @api @FR-001", "@US1-S01 @api @seguridad @FR-001"))
+        junit = self.write("junit.xml", """\
+            <testsuite><testcase name="@US1-S01 uno"/><testcase name="@US1-S02 dos"/></testsuite>""")
+        rep = qa_check.report(self.qa, [self.tests], [junit], [])
+        self.assertEqual(rep["seguridad"], {"OK": 1})
+
+
+
+class ConfigTests(VerifyTests):
+    """.specify/qa-config.json: carpetas por capa, guías, resultados y comandos del proyecto."""
+
+    def setUp(self):
+        super().setUp()
+        (self.root / ".git").mkdir()  # la búsqueda de la configuración se corta en la raíz del repo
+        stack = self.root / "qa" / "python-pytest"
+        for d in ("tests/api", "tests/e2e", "reports"):
+            (stack / d).mkdir(parents=True)
+        (stack / "README.md").write_text("guía", encoding="utf-8")
+        (stack / "tests" / "api" / "test_a.py").write_text("def test_US1_S01_uno(): pass\n", encoding="utf-8")
+        (stack / "reports" / "junit.xml").write_text(
+            '<testsuite><testcase name="test_US1_S01_uno"/><testcase name="@US1-S02 dos"/></testsuite>', encoding="utf-8")
+
+    def init(self, stack="python-pytest", folder="qa/python-pytest"):
+        return qa_check.init_config(self.root, folder, stack)
+
+    def test_init_writes_stack_paths_and_is_idempotent(self):
+        path, changes = self.init()
+        self.assertEqual(path, self.root / ".specify" / "qa-config.json")
+        self.assertIn("carpetas.api: qa/python-pytest/tests/api", changes)
+        self.assertIn("guias.api: qa/python-pytest/README.md", changes)
+        self.assertEqual(self.init()[1], [])
+        cfg, issues = qa_check.load_config(path)
+        self.assertEqual(issues, [])
+        self.assertEqual(cfg.results(), [self.root / "qa/python-pytest/reports/junit.xml"])
+
+    def test_second_stack_is_merged(self):
+        self.init()
+        (self.root / "qa" / "zap-security" / "plans").mkdir(parents=True)
+        _, changes = self.init("zap-security", "qa/zap-security")
+        cfg, _ = qa_check.load_config(self.root / ".specify" / "qa-config.json")
+        self.assertEqual(cfg.tag_folders(), {"dast": ["qa/zap-security/plans"]})
+        self.assertEqual(len(cfg._list(cfg.data["comandos"])), 2)
+        self.assertTrue(any(c.startswith("etiquetas.dast") for c in changes))
+
+    def test_tasks_say_where_and_which_guide(self):
+        self.init()
+        tasks = self.root / "tasks.md"
+        tasks.write_text("- [ ] T001 algo\n", encoding="utf-8")
+        cfg, _ = qa_check.load_config(qa_check.find_config(self.qa))
+        new, _ = qa_check.qa_tasks(self.qa, tasks, cfg)
+        self.assertIn("en `qa/python-pytest/tests/api`, siguiendo `qa/python-pytest/README.md`", new[0])
+        self.assertIn("`cd \"qa/python-pytest\" && uv run pytest`", new[-1])
+
+    def test_layer_without_folder_warns(self):
+        self.init()
+        self.feature(FEATURE_OK.replace("@US1-S02 @e2e @FR-002", "@US1-S02 @component @FR-002"))
+        self.strategy_row("US1-S02", "| US1-S02 | dos | component | FR-002 | Media |")
+        cfg, _ = qa_check.load_config(qa_check.find_config(self.qa))
+        self.assertEqual(codes(qa_check.config_layer_issues(cfg, self.qa)), ["W040"])
+        tasks = self.root / "tasks.md"
+        tasks.write_text("", encoding="utf-8")
+        new, _ = qa_check.qa_tasks(self.qa, tasks, cfg)
+        self.assertIn("la capa no tiene carpeta", new[1])
+
+    def test_verify_takes_paths_from_config(self):
+        self.init()
+        args = ["verify", "--qa-dir", str(self.qa), "--strict"]
+        self.assertEqual(qa_check.main(args), 0)  # tests y resultados salen de la configuración
+        self.assertEqual(qa_check.main(args + ["--sin-config"]), 1)  # sin config: sin resultados
+        rows, _ = qa_check.verify(self.qa, qa_check.load_config(qa_check.find_config(self.qa))[0].tests(), [])
+        self.assertTrue({r["id"]: r for r in rows}["US1-S01"]["automatizado_en"])
+
+    def test_invalid_config_is_rejected(self):
+        path = self.root / ".specify" / "qa-config.json"
+        path.parent.mkdir()
+        path.write_text('{"carpeta": {}, "carpetas": {"apis": "x"}, "resultados": ["<reporte>"]}', encoding="utf-8")
+        _, issues = qa_check.load_config(path)
+        self.assertEqual(codes(issues), ["C002", "C003", "C004", "C005"])
+        self.assertEqual(qa_check.main(["verify", "--qa-dir", str(self.qa)]), 2)
+        path.write_text("{no es json", encoding="utf-8")
+        self.assertEqual(codes(qa_check.load_config(path)[1]), ["C001"])
+
+    def test_existing_project_init_leaves_paths_to_complete(self):
+        qa_check.init_config(self.root, "tests", None)
+        _, issues = qa_check.load_config(self.root / ".specify" / "qa-config.json")
+        self.assertIn("C005", codes(issues))
+
+    def test_search_stops_at_repo_root(self):
+        inner = self.root / "inner"
+        (inner / ".git").mkdir(parents=True)
+        self.init()
+        self.assertIsNone(qa_check.find_config(inner))
+        self.assertIsNotNone(qa_check.find_config(self.qa))
+
+    def test_cli_config_check(self):
+        self.assertEqual(qa_check.main(["config", "--root", str(self.root)]), 1)  # todavía no existe
+        self.assertEqual(qa_check.main(["config", "--root", str(self.root), "--init", "--stack", "python-pytest",
+                                        "--dir", "qa/python-pytest"]), 0)
+        self.assertEqual(qa_check.main(["config", "--root", str(self.root), "--qa-dir", str(self.qa)]), 0)
 
 
 class ReviewTests(unittest.TestCase):
@@ -278,6 +428,20 @@ class ReviewTests(unittest.TestCase):
             spec = Path(tmp) / "spec.md"
             spec.write_text(textwrap.dedent(text), encoding="utf-8")
             return qa_check.review(spec)
+
+    def test_security_topic_without_denied_outcome(self):
+        issues = self.review("""\
+            ## Requisitos
+            - **FR-001**: El usuario DEBE ingresar con su contraseña para ver su saldo.
+            """)
+        self.assertIn("R007", codes(issues))
+
+    def test_security_topic_with_denied_outcome(self):
+        issues = self.review("""\
+            ## Requisitos
+            - **FR-001**: El usuario DEBE ingresar con su contraseña; con una clave incorrecta se responde 401.
+            """)
+        self.assertNotIn("R007", codes(issues))
 
     def test_clean_spec(self):
         issues = self.review("""\

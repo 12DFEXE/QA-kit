@@ -21,4 +21,13 @@ class SecureTest extends BaseE2ETest {
 
         assertEquals("Hola, " + TestEnv.credentials().username(), page.welcomeText());
     }
+
+    @Test
+    @Tag("US2-S04")
+    @DisplayName("@US2-S04 sin sesión el área privada redirige al login")
+    void anonymousIsRedirectedToLogin() {
+        SecurePage page = new SecurePage(driver).openAnonymous();
+
+        assertEquals("/login", page.currentPath());
+    }
 }

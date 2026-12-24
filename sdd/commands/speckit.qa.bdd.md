@@ -18,8 +18,9 @@ Tené en cuenta la entrada del usuario (si no está vacía): puede pedir solo al
 2. **Leer** `strategy.md` (la Matriz de escenarios es la fuente de verdad), `spec.md` y, si existen, `plan.md` y `contracts/`.
 3. **Escribir los .feature** en `QA_DIR/features/`, un archivo por User Story: `US<n>-<slug>.feature`.
    - Gherkin en español con `# language: es` en la primera línea (salvo que el equipo pida inglés).
-   - Cada escenario lleva en la línea anterior **exactamente**: su ID (`@US<n>-S<nn>`), su capa (`@unit`, `@api`, `@e2e` o `@perf`, igual a la Matriz) y sus requisitos (`@FR-###`, los mismos que la columna Requisitos de la Matriz: si difieren es error `E022`).
+   - Cada escenario lleva en la línea anterior **exactamente**: su ID (`@US<n>-S<nn>`), su capa (`@unit`, `@component`, `@api`, `@e2e` o `@perf`, igual a la Matriz) y sus requisitos (`@FR-###`, los mismos que la columna Requisitos de la Matriz: si difieren es error `E022`).
    - Escenarios que se ejecutan solo a mano llevan además `@manual`.
+   - Escenarios de seguridad llevan además `@seguridad` (es un tipo de prueba, no una capa: la capa sigue siendo una sola). Un escaneo DAST lleva también `@dast`.
    - Un escenario `@perf` dice en sus pasos la carga (usuarios, duración) y el umbral con su número, por ejemplo `Entonces el p95 del tiempo de respuesta es menor a 500 ms` (sin número es error `E023`).
    - Pasos declarativos (qué, no cómo): sin selectores, sin URLs completas, sin datos sensibles. Un `Entonces` verificable por escenario como mínimo.
    - `Esquema del escenario` + `Ejemplos` cuando cambian solo los datos; el ID es del esquema, no de cada fila.

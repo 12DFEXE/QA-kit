@@ -268,7 +268,9 @@ python $QA_KIT_HOME/sdd/scripts/qa_check.py trace  --qa-dir specs/001-x/qa --spe
         <li><code>QA_USER</code> y <code>QA_PASSWORD</code> son obligatorias y nunca van en el repo.</li>
         <li>Los ejemplos corren contra la <code>demo-app</code> local del kit (Node, sin dependencias): reemplazalos por los del repo.</li>
         <li>El reporte JUnit XML o TRX de la corrida es lo que lee <code>sdd verify</code>.</li>
+        <li><code>.specify/qa-config.json</code> (<code>qa_check.py config --init</code>) le dice a <code>sdd</code> dónde va el test de cada capa, qué guía seguir y dónde quedan los resultados: <code>tasks</code> escribe la carpeta exacta en cada tarea y <code>verify</code> encuentra solo tests y reportes.</li>
         <li><b>Performance:</b> <code>k6-perf</code> o <code>jmeter-perf</code> miden tiempo de respuesta y errores bajo carga con el umbral del escenario <code>perf</code> como condición de pasa o falla. Si no hubo pedidos medidos (por ejemplo, falló el login), falla.</li>
+        <li><b>Seguridad:</b> los stacks traen casos <code>@seguridad</code> (sin token, token inválido, área privada sin sesión) y <code>zap-security</code> hace un escaneo pasivo con ZAP, sin ataques, que falla con alertas de riesgo Alto o desde el riesgo que fije la Strategy.</li>
       </ul></div>
     </div>
   </div>
@@ -313,7 +315,7 @@ python $QA_KIT_HOME/manual/scripts/qa_manual.py summary qa/manual --strict --htm
   <div class="wrap">
     <h2>Reglas que valen en todo el kit</h2>
     <div class="grid2">
-      <div class="card"><h3>Un ID y una capa</h3><p>Cada escenario tiene un ID único <code>@US&lt;n&gt;-S&lt;nn&gt;</code> y se prueba en una sola capa: unit, API, E2E o perf (performance). La capa la decide la Test Strategy, no quien automatiza. <code>qa_check.py lint</code> y <code>qa_manual.py check</code> lo verifican.</p></div>
+      <div class="card"><h3>Un ID y una capa</h3><p>Cada escenario tiene un ID único <code>@US&lt;n&gt;-S&lt;nn&gt;</code> y se prueba en una sola capa: unit, component, API, E2E o perf (performance). La capa la decide la Test Strategy, no quien automatiza. <code>qa_check.py lint</code> y <code>qa_manual.py check</code> lo verifican. Seguridad no es una capa: es un tipo, con la etiqueta <code>@seguridad</code> en la capa que corresponda.</p></div>
       <div class="card"><h3>Sin credenciales en archivos</h3><p>Usuarios y claves van solo en variables de entorno. <code>manual check</code> marca las que encuentre escritas, <code>onboarding</code> las informa sin copiar el valor y las exportaciones a HTML se niegan si hay alguna.</p></div>
       <div class="card"><h3>Lo determinístico, en scripts</h3><p>Todo lo que se puede calcular (lint, cobertura, tareas, métricas, veredicto sugerido, inventario) lo hace un script de Python sin dependencias. La IA solo completa lo que necesita criterio y no puede aflojar un veredicto.</p></div>
       <div class="card"><h3>Verificar el kit</h3><p>Desde la raíz del kit:</p>
@@ -341,7 +343,7 @@ const stages = [
    does:'Recorre los repos y arma el mapa de QA: stack, tests por capa, CI, riesgos, secretos y los comandos del kit para arrancar.',
    out:'qa-map/mapa-qa.md e inventory.json',
    idnote:'El ID todavía no existe. El mapa cuenta los escenarios con ID del kit que ya haya en los repos y sugiere el stack (fila de ejemplo).',
-   id:'| Repo | ... | Unit / API / E2E / Perf | CI              | Stack sugerido        |\n| web  | ... | 12 / 0 / 0 / 0          | sí, corre tests | usar el existente     |\n\n- web: tiene frontend (React) y ningún test E2E.'},
+   id:'| Repo | ... | Unit / Comp / API / E2E / Perf | CI              | Stack sugerido        |\n| web  | ... | 12 / 0 / 0 / 0 / 0             | sí, corre tests | usar el existente     |\n\n- web: tiene frontend (React) y ningún test E2E.'},
   {k:'sdd', name:'sdd · diseño', sub:'Decidir qué y en qué capa',
    q:'¿Qué hay que probar de esta historia y en qué capa?',
    when:'Por cada historia, entre specify e implement.',
@@ -430,7 +432,9 @@ const stacks = [
   ['java-restassured-selenium', 'JUnit + REST Assured + Selenium', './mvnw test', '-Dgroups=api', '-Dgroups=US1-S03'],
   ['python-pytest', 'pytest + Playwright', 'uv run pytest', '-m api', '--scenario US1-S03'],
   ['k6-perf (capa perf)', 'k6, para cualquier lenguaje', 'for f in tests/perf/*.js; do k6 run "$f"; done', '— (todo es perf)', 'k6 run tests/perf/US1-S08_consulta_post.js'],
-  ['jmeter-perf (capa perf)', 'JMeter + conversor a JUnit', 'python run.py', '— (todo es perf)', 'python run.py plans/US1-S08_consulta_post.jmx']
+  ['jmeter-perf (capa perf)', 'JMeter + conversor a JUnit', 'python run.py', '— (todo es perf)', 'python run.py plans/US1-S08_consulta_post.jmx'],
+  ['component (capa component)', 'node:test, WebApplicationFactory, MockMvc, TestClient', 'npm test · dotnet test · ./mvnw test · uv run pytest', '— (todo es component)', 'van en el repo de la app'],
+  ['zap-security (seguridad, @dast)', 'ZAP (instalado o Docker) + conversor a JUnit', 'python run.py', '—', 'python run.py plans/US2-S05_escaneo_pasivo.yaml']
 ];
 document.getElementById('stacks').innerHTML = stacks.map(r =>
   `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td>${r.slice(2).map(c => `<td><code>${esc(c)}</code></td>`).join('')}</tr>`).join('');

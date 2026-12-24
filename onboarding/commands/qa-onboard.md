@@ -30,7 +30,7 @@ Si la salida ya tenía un inventario, el mapa trae "Cambios desde el inventario 
 Leé `inventory.json` y, por cada repo, solo lo necesario:
 
 - `README` y documentación de arquitectura, si existe.
-- Pipelines de CI listados: qué jobs hay, a qué entornos despliegan y qué tests corren. `ci_corre_tests` trae los comandos de test encontrados; si está vacío, buscá si los tests se llaman desde un script o una acción aparte antes de confirmar la alerta "el CI no corre ningún test".
+- Pipelines de CI listados: qué jobs hay, a qué entornos despliegan y qué tests corren. `ci_corre_tests` trae los comandos de test encontrados; si está vacío, buscá si los tests se llaman desde un script o una acción aparte antes de confirmar la alerta "el CI no corre ningún test". `seguridad_en_ci` trae los análisis de seguridad encontrados (dependencias vulnerables, SAST, DAST, secretos, Dependabot); si está vacío, preguntá si se hacen en otra herramienta (por ejemplo, un escaneo en la plataforma del repo) antes de confirmar la alerta y proponer agregar uno.
 - En un monorepo, `proyectos` lista cada carpeta con manifiesto, con sus lenguajes, sus tests por capa (`tests_por_capa`) y su stack sugerido: analizá cada proyecto por separado.
 - `docker-compose` y charts: servicios, bases de datos, colas y puertos.
 - Variables de entorno declaradas (solo los nombres): las `*_URL`, `*_HOST` y `*_ENDPOINT` muestran las integraciones entre servicios y con terceros.

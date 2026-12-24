@@ -11,4 +11,9 @@ export class SecurePage {
   async open(): Promise<void> {
     await this.page.goto('/secure');
   }
+
+  /** Path actual: sin sesión, /secure redirige a /login. */
+  currentPath(): string {
+    return new URL(this.page.url()).pathname;
+  }
 }

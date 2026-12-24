@@ -32,6 +32,16 @@ public final class SecurePage {
         return this;
     }
 
+    /** Abre el área privada sin sesión (el navegador no tiene cookies). */
+    public SecurePage openAnonymous() {
+        driver.get(TestEnv.uiBaseUrl() + "/secure");
+        return this;
+    }
+
+    public String currentPath() {
+        return java.net.URI.create(driver.getCurrentUrl()).getPath();
+    }
+
     public String welcomeText() {
         return driver.findElement(WELCOME).getText();
     }

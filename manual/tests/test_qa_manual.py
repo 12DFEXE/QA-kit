@@ -64,8 +64,8 @@ class NewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             story = qa_manual.cmd_new("US1", "Demo", Path(tmp), SDD_EXAMPLE, False)
             cases = qa_manual.read_table(story / "02-casos.md", ("id", "capa"))
-            self.assertEqual([c["id"] for c in cases], ["US1-S01", "US1-S02", "US1-S03", "US1-S04", "US1-S05", "US1-S08"])
-            self.assertEqual([c["capa"] for c in cases], ["api", "api", "e2e", "e2e", "api", "perf"])
+            self.assertEqual([c["id"] for c in cases], ["US1-S01", "US1-S02", "US1-S03", "US1-S04", "US1-S05", "US1-S06", "US1-S08", "US1-S09"])
+            self.assertEqual([c["capa"] for c in cases], ["api", "api", "e2e", "e2e", "api", "component", "perf", "api"])
             self.assertEqual(cases[0]["prioridad"], "Alta")  # tomado de strategy.md
             self.assertEqual(qa_manual.cmd_check(story), [])
 
@@ -203,7 +203,7 @@ class SddSyncTests(unittest.TestCase):
         self.edit_cases("| Elegir una opción del dropdown la deja seleccionada |", "| Dropdown |")
         lines = (self.story / "02-casos.md").read_text(encoding="utf-8").splitlines()
         (self.story / "02-casos.md").write_text("\n".join(l for l in lines if "US1-S05" not in l) + "\n"
-                                                 + "| US1-S09 | viejo | api | Baja | - | - | ok |\n", encoding="utf-8")
+                                                 + "| US1-S19 | viejo | api | Baja | - | - | ok |\n", encoding="utf-8")
         self.assertEqual(codes(qa_manual.features_issues(self.story, SDD_EXAMPLE)), ["M050", "M051", "M052", "M054"])
 
     def test_sync_fixes_owned_fields_and_keeps_manual_steps(self):

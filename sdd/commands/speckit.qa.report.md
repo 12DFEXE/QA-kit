@@ -26,5 +26,5 @@ La entrada puede indicar tests (`tests=<ruta>`), reportes (`results=<ruta1>,<rut
    - **APTO**: todo pasa y no hay bugs abiertos.
 4. **Trazabilidad.** Si existe `QA_DIR/trace.md` (lo genera verify), mencioná en la conclusión los requisitos que no quedaron `VERIFICADO`.
 5. **Criterios de salida.** El reporte copia los criterios de salida de la Test Strategy como casillas. Marcá cada uno `[x]` o dejalo `[ ]` con una línea de motivo debajo, según la evidencia (no según suposiciones).
-6. **Conclusión.** Agregá al final de `report.md` una sección `### Conclusión` con: el veredicto final (el sugerido, o uno más estricto si un criterio de salida no se cumple; nunca uno más permisivo), los riesgos que se aceptan y quién debería aceptarlos.
+6. **Conclusión.** Agregá al final de `report.md` una sección `### Conclusión` con: el estado de los escenarios `@seguridad` (el reporte los cuenta aparte) y el veredicto final (el sugerido, o uno más estricto si un criterio de salida no se cumple; nunca uno más permisivo), los riesgos que se aceptan y quién debería aceptarlos.
 7. **Informar**: veredicto, motivos y próximos pasos. No modifiques tests, código ni bugs en este paso.

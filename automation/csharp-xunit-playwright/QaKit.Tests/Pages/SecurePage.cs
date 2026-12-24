@@ -8,4 +8,6 @@ public sealed class SecurePage(IPage page)
     public ILocator Welcome => page.Locator("#welcome");
 
     public Task OpenAsync() => page.GotoAsync("/secure");
+
+    public string CurrentPath => new Uri(page.Url).AbsolutePath;
 }

@@ -11,7 +11,7 @@ QA_USER=qa-bot QA_PASSWORD='<la que quieras>' node demo-app/server.js
 $env:QA_USER='qa-bot'; $env:QA_PASSWORD='<la que quieras>'; node demo-app/server.js
 ```
 
-Escucha en `http://localhost:3000` (`DEMO_PORT` para cambiarlo). Los tests usan las mismas `QA_USER` / `QA_PASSWORD`: definilas en la terminal o en el `.env` del stack (ver `.env.example`). En CI se genera una clave aleatoria por corrida (`.github/actions/demo-app`).
+Escucha en `http://localhost:3000` (`DEMO_PORT` para cambiarlo). También se puede levantar dentro de un test, sin entorno: `require('./server.js').createApp({ user, password, store })` devuelve el servidor sin abrir ningún puerto, con el store de posts reemplazable (lo usa [component/node-test](../component/node-test/)). Los tests usan las mismas `QA_USER` / `QA_PASSWORD`: definilas en la terminal o en el `.env` del stack (ver `.env.example`). En CI se genera una clave aleatoria por corrida (`.github/actions/demo-app`).
 
 | Ruta | Qué hace |
 |---|---|

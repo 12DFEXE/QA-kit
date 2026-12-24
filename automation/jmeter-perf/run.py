@@ -61,6 +61,8 @@ def main(argv: list[str]) -> int:
     plans = [Path(p).resolve() for p in argv] or sorted((HERE / "plans").glob("*.jmx"))
     reports = HERE / "reports"
     reports.mkdir(exist_ok=True)
+    for old in reports.glob("junit-*.xml"):  # un JUnit de una corrida anterior no puede pasar por resultado
+        old.unlink()
     env = {**os.environ, **cfg}
     fd, secret_props = tempfile.mkstemp(suffix=".properties")
     try:

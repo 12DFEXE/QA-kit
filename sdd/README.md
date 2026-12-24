@@ -27,6 +27,43 @@ specify extension list          # debe mostrar "QA Kit" con 7 comandos y 6 hooks
 
 Requiere Spec Kit 1.5+ (probada con `specify` 1.5.1) y Python 3.10+. Para quitarla: `specify extension remove qa`.
 
+## Configuración del proyecto (`.specify/qa-config.json`)
+
+Conecta `sdd` con el proyecto de tests: dónde se escribe el test de cada capa, qué guía seguir, dónde quedan los resultados y cómo se corre la suite. Con ella, `tasks` escribe tareas completas ("Automatizar @US1-S02 (api) en `qa/python-pytest/tests/api`, siguiendo `qa/python-pytest/README.md`…"), `verify`, `trace` y `report` toman las rutas sin que se las pasen, y `lint` (y por lo tanto el gate) avisa si una capa que se automatiza no tiene carpeta.
+
+```bash
+# después de copiar un stack de automation/ (una vez por stack; se pueden sumar varios)
+python scripts/qa_check.py config --root <repo> --init --stack python-pytest --dir qa/python-pytest
+python scripts/qa_check.py config --root <repo> --init --stack zap-security --dir qa/zap-security
+# con un proyecto de tests que ya existe: crea la configuración con rutas a completar
+python scripts/qa_check.py config --root <repo> --init --dir tests
+# ver qué quedó y validarla (con --qa-dir, también que cada capa de esa feature tenga carpeta)
+python scripts/qa_check.py config --root <repo> --qa-dir specs/001-x/qa
+```
+
+```json
+{
+  "carpetas":   {"api": "qa/python-pytest/tests/api", "e2e": "qa/python-pytest/tests/e2e"},
+  "etiquetas":  {"dast": "qa/zap-security/plans"},
+  "guias":      {"api": "qa/python-pytest/README.md", "e2e": "qa/python-pytest/README.md", "@dast": "qa/zap-security/README.md"},
+  "resultados": ["qa/python-pytest/reports/junit.xml", "qa/zap-security/reports/junit-*.xml"],
+  "comandos":   ["cd \"qa/python-pytest\" && uv run pytest", "cd \"qa/zap-security\" && python run.py"],
+  "manual":     "qa/manual"
+}
+```
+
+Las rutas son relativas a la raíz del proyecto y pueden apuntar fuera de él (por ejemplo, `../reservas-e2e/tests/api` si los tests viven en otro repo clonado al lado). Una etiqueta en `etiquetas` manda sobre la capa. Se busca desde la carpeta `qa/` de la feature hacia arriba hasta la raíz del repo; `--config` usa otra y `--sin-config` la ignora. No lleva credenciales.
+
+| Código | Regla |
+|---|---|
+| C001 | El archivo es un JSON válido |
+| C002 | Solo claves conocidas (`carpetas`, `etiquetas`, `guias`, `resultados`, `comandos`, `manual`; las que empiezan con `_` son comentarios) |
+| C003 | Las capas de `carpetas` existen |
+| C004 | Las carpetas, guías y la carpeta de manual existen (advertencia) |
+| C005 | No quedan textos `<...>` sin completar |
+| C006 | Hay resultados configurados (advertencia) |
+| W040 | (en `lint`) cada capa que se automatiza en la feature tiene carpeta |
+
 ## Validador determinístico (`scripts/qa_check.py`)
 
 Sin dependencias. Lo usan los comandos para todo lo que se puede calcular sin criterio, y también se puede usar solo o en CI:
@@ -47,7 +84,7 @@ python scripts/qa_check.py verify --qa-dir specs/001-x/qa --results reports/juni
 # Matriz de trazabilidad por requisito: sale 1 si algún requisito falla o no tiene escenarios (--strict: también sin verificar)
 python scripts/qa_check.py trace --qa-dir specs/001-x/qa --spec specs/001-x/spec.md --results reports/junit.xml --manual ../manual/historias/US1-x --out specs/001-x/qa/trace.md
 
-# Hallazgos de testabilidad de la spec (R001–R006): informativo, siempre sale 0
+# Hallazgos de testabilidad de la spec (R001–R007): informativo, siempre sale 0
 python scripts/qa_check.py review --spec specs/001-x/spec.md
 
 # Tareas de QA que faltan en tasks.md (con --write las agrega)
@@ -72,6 +109,11 @@ Reglas de `lint` (todas son errores salvo las `W`):
 | E021 | Los `@FR-###` de los escenarios existen en spec.md |
 | E022 | Los requisitos de cada escenario coinciden con la columna Requisitos de la Matriz |
 | E023 | Un escenario `perf` dice su umbral con un número y su unidad (`500 ms`, `1 %`, `20 usuarios`) |
+| W022 | Si el Impacto tiene un riesgo Alto de seguridad (login, sesión, permisos, datos personales, pagos), hay al menos un escenario `@seguridad` |
+
+Seguridad es un **tipo** de prueba, no una capa: el escenario lleva su capa (`api`, `e2e`…) y además la etiqueta `@seguridad`; `report` los cuenta aparte. Un escaneo DAST lleva también `@dast` y lo corre [automation/zap-security](../automation/zap-security/).
+
+`verify --etiqueta dast` verifica solo los escenarios con esa etiqueta y `--sin-etiqueta dast` los excluye: así un job de CI verifica lo que él corre (el stack excluye `@dast`, el job del escáner verifica solo `@dast`), igual que `--capas`.
 
 Advertencias de `verify`: `W030`/`W032`/`W033` un ID en tests, resultados o ejecución manual que no existe como escenario; `W031` test en una carpeta de otra capa.
 

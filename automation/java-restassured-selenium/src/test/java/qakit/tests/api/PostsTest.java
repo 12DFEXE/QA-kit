@@ -61,4 +61,13 @@ class PostsTest {
             .then()
             .statusCode(401);
     }
+
+    @Test
+    @Tag("US1-S09")
+    @DisplayName("@US1-S09 crear un post con un token inválido devuelve 401")
+    void createPostWithInvalidToken() {
+        PostsClient.withToken("token-invalido-qa-kit").create(PostData.newPost())
+            .then()
+            .statusCode(401);
+    }
 }

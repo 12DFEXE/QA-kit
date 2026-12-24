@@ -9,3 +9,14 @@ test.describe('US2 · Área privada', () => {
     await expect(securePage.welcome).toHaveText(`Hola, ${env.credentials().username}`);
   });
 });
+
+test.describe('US2 · Área privada sin sesión', () => {
+  // Contexto sin la sesión guardada: el usuario no ingresó.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('@US2-S04 sin sesión el área privada redirige al login', { tag: '@e2e' }, async ({ securePage }) => {
+    await securePage.open();
+
+    await expect.poll(() => securePage.currentPath()).toBe('/login');
+  });
+});

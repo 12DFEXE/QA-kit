@@ -32,6 +32,8 @@ type TestFixtures = {
   posts: PostsClient;
   /** Cliente de posts SIN token, para probar los 401. */
   anonymousPosts: PostsClient;
+  /** Cliente de posts con un token que no existe (seguridad: credenciales inválidas). */
+  invalidTokenPosts: PostsClient;
   /** Crea posts de prueba por API y los borra al terminar el test. */
   postData: PostData;
   auth: AuthClient;
@@ -65,6 +67,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   ],
   posts: async ({ request, apiToken }, use) => use(new PostsClient(request, apiToken)),
   anonymousPosts: async ({ request }, use) => use(new PostsClient(request)),
+  invalidTokenPosts: async ({ request }, use) => use(new PostsClient(request, 'token-invalido-qa-kit')),
   postData: async ({ posts }, use) => {
     const data = new PostData(posts);
     await use(data);

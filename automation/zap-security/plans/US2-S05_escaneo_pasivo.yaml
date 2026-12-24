@@ -1,0 +1,41 @@
+# @US2-S05 · escaneo pasivo de seguridad (DAST) de la aplicación desplegada.
+# Plan del Automation Framework de ZAP: corre igual con un ZAP instalado y con la imagen de Docker.
+# Pasivo: ZAP solo navega (spider) y analiza las respuestas; no envía ataques.
+# run.py define ZAP_TARGET (URL base) y ZAP_REPORT_DIR; el reporte queda en reports/zap-US2-S05.json.
+env:
+  contexts:
+    - name: qa-kit
+      urls:
+        - ${ZAP_TARGET}
+      includePaths:
+        - ${ZAP_TARGET}.*
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+  # Pedidos directos a la API: el spider solo encuentra lo que está enlazado desde las páginas.
+  - type: requestor
+    requests:
+      - url: ${ZAP_TARGET}/api/health
+        method: GET
+      - url: ${ZAP_TARGET}/api/posts
+        method: GET
+      - url: ${ZAP_TARGET}/api/posts/1
+        method: GET
+  - type: spider
+    parameters:
+      context: qa-kit
+      maxDuration: 2
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: ${ZAP_REPORT_DIR}
+      reportFile: zap-US2-S05.json

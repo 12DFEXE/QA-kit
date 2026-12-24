@@ -41,7 +41,15 @@ import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-LAYERS = ("unit", "api", "e2e", "perf")
+LAYERS = ("unit", "component", "api", "e2e", "perf")
+# seguridad es un tipo de prueba, no una capa: se marca con @seguridad en un escenario de cualquier capa
+SECURITY_TAGS = {"@seguridad", "@security"}
+# temas de una spec o de un área de impacto que piden pruebas de seguridad
+SECURITY_TOPIC = re.compile(r"(?i)\b(login|ingres\w*|contraseñ\w*|clave|password|token|sesi[oó]n|autentic\w*|autoriz\w*|permiso\w*|\brol(es)?\b"
+                            r"|datos personales|pago\w*|tarjeta\w*|dinero|saldo|admin\w*)")
+# un requisito que dice qué pasa cuando no se tiene permiso o las credenciales no sirven
+SECURITY_OUTCOME = re.compile(r"(?i)\b(401|403|no autorizad\w*|sin permiso|rechaz\w*|deneg\w*|bloque\w*|cifrad\w*|enmascar\w*"
+                              r"|unauthori[sz]ed|forbidden|exigir sesi[oó]n|requerir un token|requiere autenticaci[oó]n)")
 # un escenario perf tiene que decir cuánto: un número con su unidad (500 ms, 2 s, 1 %, 50 usuarios, 100 rps)
 PERF_THRESHOLD = re.compile(r"(?i)\d+(?:[.,]\d+)?\s*(ms|s\b|seg|segundos?|%|rps|req/s|tps|vus?\b|usuarios?|users?)")
 ID_TAG = re.compile(r"^@US(\d+)-S(\d{2,})$")
@@ -69,7 +77,7 @@ SKIP_DIRS = {
     "__pycache__", "reports", "test-results", "playwright-report", "TestResults", ".gradle", ".idea", ".vs",
 }
 COMMENT_PREFIXES = ("//", "#", "/*", "*", "--")
-CODE_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".cs", ".java", ".kt", ".py", ".rb", ".go", ".php", ".jmx", ".scala"}
+CODE_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".cs", ".java", ".kt", ".py", ".rb", ".go", ".php", ".jmx", ".scala", ".yaml", ".yml"}
 
 
 # --------------------------------------------------------------------------- modelo
@@ -85,6 +93,7 @@ class Scenario:
     reqs: list[str] = field(default_factory=list)
     manual: bool = False
     steps: str = ""  # texto de los pasos, para reglas que miran el contenido (umbral de perf)
+    security: bool = False  # @seguridad: tipo de prueba, se cuenta aparte en el reporte
 
     @property
     def id(self) -> str | None:
@@ -157,6 +166,7 @@ def parse_feature(path: Path, root: Path | None = None) -> list[Scenario]:
             sc.layers = sorted({t[1:].lower() for t in all_tags if t[1:].lower() in LAYERS})
             sc.reqs = sorted({REQ_TAG.match(t).group(1) for t in all_tags if REQ_TAG.match(t)})
             sc.manual = any(t.lower() == "@manual" for t in all_tags)
+            sc.security = any(t.lower() in SECURITY_TAGS for t in all_tags)
             scenarios.append(sc)
         elif scenarios and not in_examples and line and not line.startswith("#"):
             scenarios[-1].steps += line + "\n"  # pasos, tablas y docstrings: no afectan tags
@@ -238,7 +248,7 @@ def lint(qa_dir: Path, spec: Path | None) -> tuple[list[Scenario], list[Issue]]:
         elif len(sc.ids) > 1:
             issues.append(Issue("error", "E003", f"Escenario con más de un ID: {', '.join(sc.ids)}.", where))
         if not sc.layers:
-            issues.append(Issue("error", "E004", f"Escenario sin capa (@unit, @api, @e2e o @perf): '{sc.title}'.", where))
+            issues.append(Issue("error", "E004", f"Escenario sin capa (@unit, @component, @api, @e2e o @perf): '{sc.title}'.", where))
         elif len(sc.layers) > 1:
             issues.append(Issue("error", "E005", f"Escenario con más de una capa: {', '.join(sc.layers)}.", where))
         if sc.id:
@@ -306,7 +316,36 @@ def lint(qa_dir: Path, spec: Path | None) -> tuple[list[Scenario], list[Issue]]:
     elif spec is not None:
         issues.append(Issue("warning", "W020", f"No se encontraron requisitos FR-### en {spec}; no se validó la cobertura."))
 
+    risky = [a for a in impact_areas(strategy) if a["riesgo"].lower() == "alto" and SECURITY_TOPIC.search(" ".join(a.values()))]
+    if risky and not any(sc.security for sc in seen.values()):
+        areas = ", ".join(a["área"] or "?" for a in risky)
+        issues.append(Issue("warning", "W022", f"Riesgo Alto de seguridad en el impacto ({areas}) y ningún escenario @seguridad: "
+                                               "sumá casos de credenciales inválidas, falta de permiso o datos ajenos."))
     return scenarios, issues
+
+
+def impact_areas(strategy: Path) -> list[dict[str, str]]:
+    """Filas de la tabla de Impacto de strategy.md (Área | Cambio | Riesgo | Motivo)."""
+    out: list[dict[str, str]] = []
+    if not strategy.exists():
+        return out
+    header: list[str] | None = None
+    for raw in strategy.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line.startswith("|"):
+            header = None
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if header is None:
+            header = [c.lower() for c in cells]
+            continue
+        if all(set(c) <= set("-: ") for c in cells) or "área" not in header or not any(h.startswith("riesgo") for h in header):
+            continue
+        row = dict(zip(header, cells))
+        risk_col = next(h for h in header if h.startswith("riesgo"))
+        out.append({"área": row.get("área", ""), "cambio": row.get("cambio", ""), "riesgo": re.sub(r"\W", "", row.get(risk_col, "")),
+                    "motivo": row.get("motivo", "")})
+    return out
 
 
 # --------------------------------------------------------------------------- verify
@@ -418,13 +457,23 @@ def infer_layer(location: str) -> str | None:
 
 
 def verify(qa_dir: Path, tests: list[Path], result_files: list[Path],
-           manual: list[Path] | None = None, layers: list[str] | None = None) -> tuple[list[dict], list[Issue]]:
-    """Estado de cada escenario. Con layers, solo los de esas capas (p. ej. un job de CI que corre solo perf)."""
+           manual: list[Path] | None = None, layers: list[str] | None = None,
+           tags: list[str] | None = None, skip_tags: list[str] | None = None) -> tuple[list[dict], list[Issue]]:
+    """Estado de cada escenario. Con layers, solo los de esas capas (p. ej. un job de CI que corre solo perf).
+    Con tags, solo los que tienen alguna de esas etiquetas; con skip_tags, se excluyen los que tienen alguna
+    (p. ej. el job de un stack excluye @dast, que corre el job del escáner)."""
     issues: list[Issue] = []
     scenarios = [s for s in load_scenarios(qa_dir) if s.id]
     known = {s.id for s in scenarios}  # todos: un ID de otra capa no es un ID desconocido
     if layers:
         scenarios = [s for s in scenarios if s.layer in layers]
+    norm = lambda t: (t if t.startswith("@") else "@" + t).lower()
+    if tags:
+        wanted = {norm(t) for t in tags}
+        scenarios = [s for s in scenarios if wanted & {t.lower() for t in s.tags}]
+    if skip_tags:
+        unwanted = {norm(t) for t in skip_tags}
+        scenarios = [s for s in scenarios if not unwanted & {t.lower() for t in s.tags}]
     locations = scan_tests(tests)
     results = parse_results(result_files)
     manual_runs = parse_manual_runs(manual or [])
@@ -456,7 +505,7 @@ def verify(qa_dir: Path, tests: list[Path], result_files: list[Path],
             if inferred and sc.layer and inferred != sc.layer:
                 issues.append(Issue("warning", "W031", f"{sc.id} es @{sc.layer} pero aparece en una carpeta de capa '{inferred}'.", loc))
         rows.append({
-            "id": sc.id, "capa": sc.layer or "?", "escenario": sc.title, "requisitos": sc.reqs,
+            "id": sc.id, "capa": sc.layer or "?", "escenario": sc.title, "requisitos": sc.reqs, "seguridad": sc.security,
             "automatizado_en": locs, "resultado": result or "-", "fuente": fuente, "estado": estado,
         })
 
@@ -571,6 +620,11 @@ def review(spec: Path) -> list[Issue]:
         issues.append(Issue("warning", "R005", "La spec no tiene requisitos FR-###: no se puede trazar la cobertura."))
     if not EDGE_HEADING.search(text):
         issues.append(Issue("warning", "R006", "La spec no tiene una sección de casos borde (Edge Cases / Casos borde)."))
+    topics = sorted({m.group(1).lower() for m in SECURITY_TOPIC.finditer(text)})
+    req_texts = [m.group(2) for m in (REQ_LINE.search(l) for l in lines) if m]
+    if topics and not any(SECURITY_OUTCOME.search(t) for t in req_texts):
+        issues.append(Issue("warning", "R007", f"La spec habla de {', '.join(topics[:5])} pero ningún requisito dice qué pasa sin permiso, "
+                                               "con credenciales inválidas o con datos de otro usuario: sin eso no hay escenarios de seguridad."))
     return issues
 
 
@@ -581,14 +635,187 @@ def review_markdown(spec: Path, issues: list[Issue]) -> str:
     return "\n".join(lines + _issues_md(issues))
 
 
+# --------------------------------------------------------------------------- config del proyecto
+
+CONFIG_FILE = Path(".specify") / "qa-config.json"
+CONFIG_KEYS = {"carpetas", "etiquetas", "guias", "resultados", "comandos", "manual"}
+# Rutas dentro de cada plantilla de automation/ (relativas a la carpeta donde se copió).
+STACK_PRESETS: dict[str, dict] = {
+    "typescript-playwright": {"carpetas": {"api": "tests/api", "e2e": "tests/e2e"}, "resultados": ["reports/junit.xml"],
+                              "comandos": ["npx playwright test"]},
+    "csharp-xunit-playwright": {"carpetas": {"api": "QaKit.Tests/Tests/Api", "e2e": "QaKit.Tests/Tests/E2E"},
+                                "resultados": ["reports/results.trx"],
+                                "comandos": ['dotnet test QaKit.Tests --logger "trx;LogFileName=results.trx" --results-directory reports']},
+    "java-restassured-selenium": {"carpetas": {"api": "src/test/java/qakit/tests/api", "e2e": "src/test/java/qakit/tests/e2e"},
+                                  "resultados": ["target/surefire-reports/TEST-*.xml"], "comandos": ["./mvnw test"]},
+    "python-pytest": {"carpetas": {"api": "tests/api", "e2e": "tests/e2e"}, "resultados": ["reports/junit.xml"],
+                      "comandos": ["uv run pytest"]},
+    "k6-perf": {"carpetas": {"perf": "tests/perf"}, "resultados": ["reports/junit-*.xml"],
+                "comandos": ['mkdir -p reports && for f in tests/perf/*.js; do k6 run "$f"; done']},
+    "jmeter-perf": {"carpetas": {"perf": "plans"}, "resultados": ["reports/junit-*.xml"], "comandos": ["python run.py"]},
+    "zap-security": {"etiquetas": {"dast": "plans"}, "resultados": ["reports/junit-*.xml"], "comandos": ["python run.py"]},
+    "component/node-test": {"carpetas": {"component": "test"}, "resultados": ["reports/junit.xml"], "comandos": ["npm test"]},
+    "component/dotnet-webapplicationfactory": {"carpetas": {"component": "PostsService.Tests"}, "resultados": ["reports/results.trx"],
+                                               "comandos": ['dotnet test PostsService.Tests --logger "trx;LogFileName=results.trx" --results-directory reports']},
+    "component/java-spring-mockmvc": {"carpetas": {"component": "src/test/java"}, "resultados": ["target/surefire-reports/TEST-*.xml"],
+                                      "comandos": ["./mvnw test"]},
+    "component/python-fastapi": {"carpetas": {"component": "tests"}, "resultados": ["reports/junit.xml"], "comandos": ["uv run pytest"]},
+}
+
+
+@dataclass
+class QaConfig:
+    """.specify/qa-config.json: dónde se escriben los tests de cada capa y dónde quedan sus resultados.
+    Todas las rutas son relativas a la raíz del proyecto (la carpeta que tiene .specify/)."""
+    path: Path
+    root: Path
+    data: dict
+
+    def _list(self, value) -> list[str]:
+        return [value] if isinstance(value, str) else [v for v in (value or []) if isinstance(v, str)]
+
+    def folders(self) -> dict[str, list[str]]:
+        return {k: self._list(v) for k, v in (self.data.get("carpetas") or {}).items()}
+
+    def tag_folders(self) -> dict[str, list[str]]:
+        return {k.lstrip("@").lower(): self._list(v) for k, v in (self.data.get("etiquetas") or {}).items()}
+
+    def guide(self, key: str) -> str | None:
+        guides = self.data.get("guias") or {}
+        return guides.get(key) or guides.get("*")
+
+    def target(self, sc: Scenario) -> tuple[str | None, str | None]:
+        """(carpeta donde va el test, guía a seguir) para un escenario: primero por etiqueta, después por capa."""
+        tags = {t.lstrip("@").lower() for t in sc.tags}
+        for tag, dirs in self.tag_folders().items():
+            if tag in tags and dirs:
+                return dirs[0], self.guide("@" + tag) or self.guide(sc.layer or "")
+        dirs = self.folders().get(sc.layer or "", [])
+        return (dirs[0] if dirs else None), self.guide(sc.layer or "")
+
+    def tests(self) -> list[Path]:
+        dirs = [d for v in [*self.folders().values(), *self.tag_folders().values()] for d in v]
+        return [self.root / d for d in dict.fromkeys(dirs) if (self.root / d).exists()]
+
+    def results(self) -> list[Path]:
+        found: list[Path] = []
+        for pattern in self._list(self.data.get("resultados")):
+            found.extend(sorted(self.root.glob(pattern)) if any(c in pattern for c in "*?[") else
+                         [self.root / pattern] if (self.root / pattern).exists() else [])
+        return list(dict.fromkeys(found))
+
+    def manual(self) -> list[Path]:
+        return [self.root / m for m in self._list(self.data.get("manual")) if (self.root / m).exists()]
+
+
+def find_config(start: Path) -> Path | None:
+    """Busca .specify/qa-config.json desde start hacia arriba, hasta la raíz del repo (la carpeta con .git)."""
+    here = start.resolve()
+    for d in [here, *here.parents]:
+        if (d / CONFIG_FILE).is_file():
+            return d / CONFIG_FILE
+        if (d / ".git").exists():
+            return None
+    return None
+
+
+def load_config(path: Path) -> tuple[QaConfig | None, list[Issue]]:
+    where = str(path)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        return None, [Issue("error", "C001", f"No se pudo leer la configuración: {e}", where)]
+    if not isinstance(data, dict):
+        return None, [Issue("error", "C001", "La configuración tiene que ser un objeto JSON.", where)]
+    cfg = QaConfig(path=path, root=path.parent.parent, data=data)
+    return cfg, config_issues(cfg)
+
+
+def config_issues(cfg: QaConfig) -> list[Issue]:
+    where = str(cfg.path)
+    issues: list[Issue] = []
+    for key in cfg.data:
+        if not key.startswith("_") and key not in CONFIG_KEYS:
+            issues.append(Issue("error", "C002", f"Clave desconocida {key!r} (válidas: {', '.join(sorted(CONFIG_KEYS))}).", where))
+    for layer in cfg.folders():
+        if layer not in LAYERS:
+            issues.append(Issue("error", "C003", f"Capa desconocida {layer!r} en carpetas (válidas: {', '.join(LAYERS)}).", where))
+    left = sorted(set(PLACEHOLDER.findall(json.dumps(cfg.data, ensure_ascii=False))))
+    if left:
+        issues.append(Issue("error", "C005", f"La configuración tiene textos sin completar: {', '.join(left)}.", where))
+    paths = [d for v in [*cfg.folders().values(), *cfg.tag_folders().values()] for d in v]
+    paths += [g for g in (cfg.data.get("guias") or {}).values() if isinstance(g, str)] + cfg._list(cfg.data.get("manual"))
+    for rel in dict.fromkeys(paths):
+        if not PLACEHOLDER.search(rel) and not (cfg.root / rel).exists():
+            issues.append(Issue("warning", "C004", f"La ruta {rel} no existe (relativa a {cfg.root}).", where))
+    if not cfg._list(cfg.data.get("resultados")):
+        issues.append(Issue("warning", "C006", "No hay resultados configurados: verify no va a encontrar reportes.", where))
+    return issues
+
+
+def config_layer_issues(cfg: QaConfig, qa_dir: Path) -> list[Issue]:
+    """W040: escenarios automatizados de una capa (o etiqueta) sin carpeta en la configuración."""
+    issues: list[Issue] = []
+    missing: dict[str, list[str]] = {}
+    for sc in load_scenarios(qa_dir):
+        if sc.id and not sc.manual and cfg.target(sc)[0] is None:
+            missing.setdefault(sc.layer or "?", []).append(sc.id)
+    for layer, ids in sorted(missing.items()):
+        issues.append(Issue("warning", "W040", f"La capa {layer} no tiene carpeta en {CONFIG_FILE.as_posix()} "
+                                               f"({', '.join(ids)}): definí dónde se escriben sus tests.", str(cfg.path)))
+    return issues
+
+
+def init_config(root: Path, stack_dir: str, stack: str | None) -> tuple[Path, list[str]]:
+    """Crea o completa .specify/qa-config.json con las rutas de un stack copiado en stack_dir (relativo a root)."""
+    path = root / CONFIG_FILE
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {
+        "_ayuda": "Rutas relativas a la raíz del proyecto. carpetas: dónde se escriben los tests de cada capa (la primera, si hay "
+                  "varias); etiquetas: carpetas para escenarios con una etiqueta (p. ej. dast); guias: README a seguir por capa o "
+                  "etiqueta (* = todas); resultados: reportes JUnit XML o TRX (acepta *); comandos: cómo correr la suite; "
+                  "manual: carpeta de manual/ con la ejecución manual."}
+    base = stack_dir.rstrip("/").replace("\\", "/")
+    if stack:
+        preset = STACK_PRESETS[stack]
+    else:  # proyecto de tests existente: rutas a completar
+        preset = {"carpetas": {"api": "<carpeta de los tests de API>", "e2e": "<carpeta de los tests E2E>"},
+                  "resultados": ["<reporte JUnit XML o TRX>"], "comandos": ["<comando que corre la suite>"]}
+    join = lambda rel: rel if rel.startswith("<") else f"{base}/{rel}" if base not in ("", ".") else rel
+    changes: list[str] = []
+    for section in ("carpetas", "etiquetas"):
+        for key, rel in preset.get(section, {}).items():
+            current = data.setdefault(section, {}).get(key)
+            current = [current] if isinstance(current, str) else list(current or [])
+            if join(rel) not in current:
+                current.append(join(rel))
+                changes.append(f"{section}.{key}: {join(rel)}")
+            data[section][key] = current[0] if len(current) == 1 else current
+            guide = f"{base}/README.md" if base not in ("", ".") else "README.md"
+            guide_key = key if section == "carpetas" else "@" + key
+            if (root / guide).exists() and guide_key not in data.setdefault("guias", {}):
+                data["guias"][guide_key] = guide
+                changes.append(f"guias.{guide_key}: {guide}")
+    for section in ("resultados", "comandos"):
+        values = data.setdefault(section, [])
+        for v in preset.get(section, []):
+            v = join(v) if section == "resultados" else (f'cd "{base}" && {v}' if base not in ("", ".") and not v.startswith("<") else v)
+            if v not in values:
+                values.append(v)
+                changes.append(f"{section}: {v}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path, changes
+
+
 # --------------------------------------------------------------------------- tasks
 
 TASK_ID = re.compile(r"\bT(\d{3,})\b")
 QA_TASKS_HEADING = "## Fase QA: automatización de escenarios"
 
 
-def qa_tasks(qa_dir: Path, tasks_file: Path) -> tuple[list[str], str]:
-    """Tareas nuevas (una por escenario sin tarea en tasks.md) y el bloque markdown a agregar."""
+def qa_tasks(qa_dir: Path, tasks_file: Path, cfg: QaConfig | None = None) -> tuple[list[str], str]:
+    """Tareas nuevas (una por escenario sin tarea en tasks.md) y el bloque markdown a agregar.
+    Con la configuración del proyecto, cada tarea dice en qué carpeta va el test y qué guía seguir."""
     scenarios = [s for s in load_scenarios(qa_dir) if s.id]
     current = tasks_file.read_text(encoding="utf-8") if tasks_file.exists() else ""
     already = {norm_id(*m.groups()) for m in ID_IN_TEXT.finditer(current)}
@@ -605,11 +832,18 @@ def qa_tasks(qa_dir: Path, tasks_file: Path) -> tuple[list[str], str]:
         if sc.manual:
             text = f"Ejecutar a mano @{sc.id} ({sc.layer}) y registrar el resultado: {sc.title}{reqs}"
         else:
-            text = f"Automatizar @{sc.id} ({sc.layer}) con el ID en el nombre del test: {sc.title}{reqs}"
+            where = ""
+            if cfg:
+                folder, guide = cfg.target(sc)
+                where = (f" en `{folder}`" + (f", siguiendo `{guide}`," if guide else "")) if folder else \
+                    f" (la capa no tiene carpeta en {CONFIG_FILE.as_posix()}: definirla antes de implementar)"
+            text = f"Automatizar @{sc.id} ({sc.layer}){where} con el ID en el nombre del test: {sc.title}{reqs}"
         new.append(f"- [ ] T{next_n:0{width}d} [{us}] {text}")
         next_n += 1
     if new and not re.search(r"qa[._-]verify|qa_check\.py verify", current):
-        new.append(f"- [ ] T{next_n:0{width}d} Verificar los escenarios contra tests y resultados (comando `speckit.qa.verify`)")
+        commands = cfg._list(cfg.data.get("comandos")) if cfg else []
+        run = f"Correr la suite ({'; '.join(f'`{c}`' for c in commands)}) y verificar" if commands else "Verificar"
+        new.append(f"- [ ] T{next_n:0{width}d} {run} los escenarios contra tests y resultados (comando `speckit.qa.verify`)")
 
     if not new:
         return [], ""
@@ -719,6 +953,7 @@ def report(qa_dir: Path, tests: list[Path], result_files: list[Path], bug_files:
         "pasa_pct": round(100 * pasa / (pasa + falla), 1) if pasa + falla else 0.0,
         "bugs_abiertos_por_severidad": {s: sum(1 for b in open_bugs if b.get("severidad", "").lower() == s) for s in SEVERITIES},
         "motivos": motivos,
+        "seguridad": {e: sum(1 for r in rows if r["seguridad"] and r["estado"] == e) for e in sorted({r["estado"] for r in rows if r["seguridad"]})},
         "escenarios": [{**r, "prioridad": prioridad.get(r["id"], "")} for r in rows],
         "bugs_abiertos": open_bugs,
         "criterios_de_salida": exit_criteria(qa_dir / "strategy.md"),
@@ -740,6 +975,8 @@ def report_markdown(rep: dict) -> str:
         f"| Ejecución | {rep['ejecucion_pct']} % |",
         f"| Pasan (de los ejecutados) | {rep['pasa_pct']} % |",
         f"| Bugs abiertos | Crítica {s['crítica']} · Alta {s['alta']} · Media {s['media']} · Baja {s['baja']} |",
+        *([f"| Seguridad (@seguridad) | {sum(rep['seguridad'].values())} escenarios: {', '.join(f'{k}: {v}' for k, v in rep['seguridad'].items())} |"]
+          if rep.get("seguridad") else []),
         "",
         "### Motivos",
         "",
@@ -749,7 +986,7 @@ def report_markdown(rep: dict) -> str:
         "",
         "| ID | Capa | Prioridad | Estado |",
         "|---|---|---|---|",
-        *[f"| {r['id']} | {r['capa']} | {r['prioridad'] or '—'} | {r['estado']} |" for r in rep["escenarios"]],
+        *[f"| {r['id']}{' (seguridad)' if r.get('seguridad') else ''} | {r['capa']} | {r['prioridad'] or '—'} | {r['estado']} |" for r in rep["escenarios"]],
         "",
         "### Criterios de salida (de la Test Strategy)",
         "",
@@ -815,6 +1052,34 @@ def trace_markdown(reqs: list[dict], orphans: list[dict], issues: list[Issue]) -
     return "\n".join(lines)
 
 
+def cmd_config(a) -> int:
+    root = a.root.resolve()
+    if a.init:
+        if a.dir is None:
+            sys.stderr.write("--init necesita --dir (la carpeta del stack o del proyecto de tests, relativa a --root).\n")
+            return 2
+        path, changes = init_config(root, a.dir, a.stack)
+        sys.stdout.write(f"{'Sin cambios' if not changes else 'Actualizado'}: {path}\n" + "".join(f"  + {c}\n" for c in changes))
+    path = root / CONFIG_FILE
+    if not path.exists():
+        sys.stdout.write(f"No hay {CONFIG_FILE.as_posix()} en {root}: creala con `config --init --stack <stack> --dir <carpeta>`.\n")
+        return 1
+    cfg, issues = load_config(path)
+    if cfg and a.qa_dir:
+        issues += config_layer_issues(cfg, a.qa_dir)
+    if cfg:
+        lines = ["", "| Capa o etiqueta | Carpeta de tests | Guía |", "|---|---|---|"]
+        lines += [f"| {k} | {'<br>'.join(v)} | {cfg.guide(k) or '—'} |" for k, v in cfg.folders().items()]
+        lines += [f"| @{k} | {'<br>'.join(v)} | {cfg.guide('@' + k) or '—'} |" for k, v in cfg.tag_folders().items()]
+        lines += ["", f"**Resultados:** {', '.join(cfg._list(cfg.data.get('resultados'))) or '—'} "
+                      f"({len(cfg.results())} reportes encontrados ahora)",
+                  f"**Comandos:** {'; '.join(f'`{c}`' for c in cfg._list(cfg.data.get('comandos'))) or '—'}",
+                  f"**Manual:** {', '.join(cfg._list(cfg.data.get('manual'))) or '—'}", ""]
+        sys.stdout.write("\n".join(lines) + "\n")
+    sys.stdout.write(("".join(f"[{i.level}] {i.code} {i.message}\n" for i in issues)) or "Sin observaciones.\n")
+    return 1 if any(i.level == "error" for i in issues) else 0
+
+
 def _emit(text: str, out: str | None) -> None:
     if out:
         Path(out).parent.mkdir(parents=True, exist_ok=True)
@@ -823,8 +1088,9 @@ def _emit(text: str, out: str | None) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(prog="qa_check", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -841,6 +1107,8 @@ def main(argv: list[str] | None = None) -> int:
     pv.add_argument("--manual", nargs="*", type=Path, default=[], help="carpetas de manual/ (o archivos 03-ejecucion.md) con la ejecución manual")
     pv.add_argument("--strict", action="store_true", help="falla también si hay escenarios sin automatizar, sin resultado, omitidos o bloqueados")
     pv.add_argument("--capas", nargs="+", choices=LAYERS, help="verificar solo los escenarios de estas capas (p. ej. un job que corre solo perf)")
+    pv.add_argument("--etiqueta", nargs="+", metavar="TAG", help="verificar solo los escenarios con alguna de estas etiquetas (p. ej. @dast)")
+    pv.add_argument("--sin-etiqueta", nargs="+", metavar="TAG", help="excluir los escenarios con alguna de estas etiquetas")
     pv.add_argument("--json", action="store_true")
     pv.add_argument("--out")
 
@@ -874,7 +1142,40 @@ def main(argv: list[str] | None = None) -> int:
     px.add_argument("--json", action="store_true")
     px.add_argument("--out")
 
+    pc = sub.add_parser("config", help="crea o valida .specify/qa-config.json (dónde van los tests de cada capa y sus resultados)")
+    pc.add_argument("--root", type=Path, default=Path("."), help="raíz del proyecto (la carpeta que tiene o va a tener .specify/)")
+    pc.add_argument("--init", action="store_true", help="crear o completar la configuración con las rutas de un stack")
+    pc.add_argument("--stack", choices=sorted(STACK_PRESETS), help="plantilla de automation/ copiada en --dir (sin --stack: proyecto de tests existente)")
+    pc.add_argument("--dir", help="carpeta del stack o del proyecto de tests, relativa a --root")
+    pc.add_argument("--qa-dir", type=Path, help="carpeta qa/ de una feature: avisa si alguna de sus capas no tiene carpeta (W040)")
+
+    for sp in (pl, pv, pt, pp, px):
+        sp.add_argument("--config", type=Path, help=f"configuración del proyecto (por defecto se busca {CONFIG_FILE.as_posix()} hacia arriba)")
+        sp.add_argument("--sin-config", action="store_true", help="no usar la configuración del proyecto")
+
     a = p.parse_args(argv)
+
+    if a.cmd == "config":
+        return cmd_config(a)
+
+    cfg, cfg_issues = None, []
+    if not a.sin_config:
+        cfg_path = a.config or find_config(a.qa_dir)
+        if a.config and not a.config.exists():
+            sys.stderr.write(f"No existe: {a.config}\n")
+            return 2
+        if cfg_path:
+            cfg, cfg_issues = load_config(cfg_path)
+    if a.cmd in ("verify", "report", "trace") and cfg_issues:
+        bad = [i for i in cfg_issues if i.level == "error"]
+        if bad or cfg is None:
+            sys.stderr.write("La configuración tiene errores (corré `qa_check.py config`):\n" + "".join(f"  {i.code} {i.message}\n" for i in cfg_issues))
+            return 2
+    if cfg and a.cmd in ("verify", "report", "trace"):
+        a.tests = a.tests or cfg.tests()
+        a.results = a.results or cfg.results()
+        a.manual = a.manual or cfg.manual()
+        sys.stderr.write(f"Configuración: {cfg.path} · {len(a.tests)} carpetas de tests, {len(a.results)} reportes, {len(a.manual)} carpetas de manual\n")
 
     if a.cmd == "trace":
         missing = [str(f) for f in [*a.tests, *a.results, *a.manual] + ([a.spec] if a.spec else []) if not f.exists()]
@@ -905,7 +1206,7 @@ def main(argv: list[str] | None = None) -> int:
         if not a.tasks_file.exists():
             sys.stderr.write(f"No existe: {a.tasks_file}\n")
             return 2
-        new, block = qa_tasks(a.qa_dir, a.tasks_file)
+        new, block = qa_tasks(a.qa_dir, a.tasks_file, cfg)
         if not new:
             sys.stdout.write("Sin tareas nuevas: todos los escenarios ya tienen tarea en tasks.md.\n")
             return 0
@@ -928,6 +1229,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.cmd == "lint":
         scenarios, issues = lint(a.qa_dir, a.spec)
+        if cfg_issues or cfg:
+            issues += cfg_issues + (config_layer_issues(cfg, a.qa_dir) if cfg else [])
         if a.json:
             _emit(json.dumps({"scenarios": [asdict(s) for s in scenarios], "issues": [asdict(i) for i in issues]},
                              ensure_ascii=False, indent=2), a.out)
@@ -939,7 +1242,7 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         sys.stderr.write(f"No existe: {', '.join(missing)}\n")
         return 2
-    rows, issues = verify(a.qa_dir, a.tests, a.results, a.manual, a.capas)
+    rows, issues = verify(a.qa_dir, a.tests, a.results, a.manual, a.capas, a.etiqueta, a.sin_etiqueta)
     if a.json:
         _emit(json.dumps({"scenarios": rows, "issues": [asdict(i) for i in issues]}, ensure_ascii=False, indent=2), a.out)
     else:

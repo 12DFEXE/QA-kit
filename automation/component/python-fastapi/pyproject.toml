@@ -1,0 +1,15 @@
+[project]
+name = "qa-kit-component-python"
+version = "0.1.0"
+description = "Servicio de ejemplo (FastAPI) y su test de componente: replica la validación del alta de posts de la demo-app para mostrar el patrón."
+requires-python = ">=3.11"
+dependencies = ["fastapi>=0.168"]
+
+[dependency-groups]
+dev = ["pytest>=9.2", "httpx2>=2.18"]
+
+[tool.pytest.ini_options]
+addopts = "-ra --junitxml=reports/junit.xml"
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["component: capa component", "scenario(id): ID del escenario de la Test Strategy"]

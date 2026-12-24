@@ -2,7 +2,7 @@
 
 **Solo hace falta si el repo no tiene automatización.** Si ya hay un proyecto de tests, los casos nuevos se escriben ahí con el ID en el nombre y este módulo no se usa (ver «¿Tu empresa ya tiene automatización?» en el [README raíz](../README.md)).
 
-Una plantilla por stack, más la [demo-app](demo-app/) contra la que corren y los [contratos](contracts/) que comparten. Las cuatro primeras implementan los mismos escenarios de ejemplo (unit, API y E2E) con la misma estructura; [k6-perf/](k6-perf/) y [jmeter-perf/](jmeter-perf/) cubren la capa `perf` con k6 o con JMeter, para cualquier lenguaje:
+Una plantilla por stack, más la [demo-app](demo-app/) contra la que corren y los [contratos](contracts/) que comparten. Las cuatro primeras implementan los mismos escenarios de ejemplo (unit, API y E2E) con la misma estructura; [k6-perf/](k6-perf/) y [jmeter-perf/](jmeter-perf/) cubren la capa `perf` con k6 o con JMeter, y [zap-security/](zap-security/) hace un escaneo pasivo de seguridad (DAST) con ZAP; los tres sirven para cualquier lenguaje. [component/](component/) muestra el patrón de los tests de componente en Node, .NET, Java y Python: esos van en el repo de la app, junto al código. Los stacks tienen además casos de seguridad funcionales (sin token, token inválido, área privada sin sesión) con la etiqueta `@seguridad`:
 config por variables de entorno → clientes de API → page objects → tests separados por capa.
 
 | Stack | Correr todo | Una capa | Un escenario |
@@ -13,6 +13,8 @@ config por variables de entorno → clientes de API → page objects → tests s
 | [python-pytest/](python-pytest/) | `uv run pytest` | `-m api` | `--scenario US1-S03` |
 | [k6-perf/](k6-perf/) (capa `perf`) | `for f in tests/perf/*.js; do k6 run "$f"; done` | — (todo es `perf`) | `k6 run tests/perf/US1-S08_consulta_post.js` |
 | [jmeter-perf/](jmeter-perf/) (capa `perf`) | `python run.py` | — (todo es `perf`) | `python run.py plans/US1-S08_consulta_post.jmx` |
+| [component/](component/) (capa `component`) | según la plantilla: `npm test`, `dotnet test`, `./mvnw test`, `uv run pytest` | — (todo es `component`) | — |
+| [zap-security/](zap-security/) (seguridad, `@dast`) | `python run.py` | — | `python run.py plans/US2-S05_escaneo_pasivo.yaml` |
 
 ## Antes de correr: la demo-app
 
@@ -55,10 +57,14 @@ Builder `newPost()` para armar datos válidos + `PostData` (`create()` como prec
 | @US1-S02 | API | Crear un post (con token) devuelve 201 con los datos enviados |
 | @US1-S03 | E2E | Agregar un elemento muestra un botón "Delete"; borrarlo lo quita |
 | @US1-S04 | E2E | Elegir "Option 2" en el dropdown la deja seleccionada |
-| @US1-S05 | API | Crear un post sin token devuelve 401 |
+| @US1-S05 | API · seguridad | Crear un post sin token devuelve 401 |
+| @US1-S09 | API · seguridad | Crear un post con un token inválido devuelve 401 |
 | @US2-S01 | API | Login con credenciales válidas devuelve un token |
 | @US2-S02 | API | Login con clave incorrecta devuelve 401 |
 | @US2-S03 | E2E | Un usuario que ingresó ve su nombre en el área privada |
+| @US2-S04 | E2E · seguridad | Sin sesión, el área privada redirige al login |
+
+En los stacks de performance y seguridad: `@US1-S08` (perf, en [k6-perf](k6-perf/) y [jmeter-perf](jmeter-perf/)) y `@US2-S05` (escaneo pasivo, en [zap-security](zap-security/)). En las plantillas de componente: `@US1-S06` (crear un post con datos inválidos devuelve 400 y no lo guarda, en [component](component/)).
 
 Están definidos en [sdd/examples/001-demo](../sdd/examples/001-demo/qa/strategy.md).
 Para tu proyecto: apuntar `UI_BASE_URL` / `API_BASE_URL` a tu app y reemplazar los ejemplos por tus escenarios.
