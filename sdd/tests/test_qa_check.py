@@ -260,6 +260,7 @@ class PerfLayerTests(VerifyTests):
         rows, issues = qa_check.verify(self.qa, [], [junit], layers=["perf"])
         self.assertEqual([(r["id"], r["estado"]) for r in rows], [("US1-S03", "OK")])
         self.assertEqual(codes(issues), [])  # los IDs de otras capas no son desconocidos
+
         rows, _ = qa_check.verify(self.qa, [self.tests], [], layers=["unit", "api", "e2e"])
         self.assertNotIn("US1-S03", {r["id"] for r in rows})
         self.assertEqual(qa_check.main(["verify", "--qa-dir", str(self.qa), "--results", str(junit), "--capas", "perf", "--strict"]), 0)
@@ -609,6 +610,30 @@ class ManualAndTraceTests(VerifyTests):
         self.assertEqual(qa_check.main(base + ["--strict"]), 1)
         story = self.story([("US1-S01", "Pasa"), ("US1-S02", "Falla")])
         self.assertEqual(qa_check.main(base + ["--manual", str(story)]), 1)  # FR-002 con falla
+
+
+class LayerAliasTests(Base):
+    """@integracion es sinónimo de @api: misma capa en el .feature, la Matriz y la configuración."""
+
+    def test_integracion_is_api_layer(self):
+        self.feature(FEATURE_OK.replace("@US1-S01 @api", "@US1-S01 @integracion"))
+        scenarios, issues = qa_check.lint(self.qa, self.spec)
+        self.assertEqual(codes(issues), [])
+        self.assertEqual([s.layer for s in scenarios], ["api", "e2e"])
+
+    def test_alias_with_accent_and_in_matrix(self):
+        self.feature(FEATURE_OK.replace("@US1-S01 @api", "@US1-S01 @Integración"))
+        self.strategy_row("US1-S01", "| US1-S01 | uno | integracion | FR-001 | Alta |")
+        self.assertEqual(codes(qa_check.lint(self.qa, self.spec)[1]), [])
+
+    def test_api_and_integracion_together_are_one_layer(self):
+        self.feature(FEATURE_OK.replace("@US1-S01 @api", "@US1-S01 @api @integracion"))
+        self.assertEqual(codes(qa_check.lint(self.qa, self.spec)[1]), [])
+
+    def test_alias_vs_other_layer_still_E012(self):
+        self.feature(FEATURE_OK.replace("@US1-S01 @api", "@US1-S01 @integracion"))
+        self.strategy_row("US1-S01", "| US1-S01 | uno | e2e | FR-001 | Alta |")
+        self.assertIn("E012", codes(qa_check.lint(self.qa, self.spec)[1]))
 
 
 if __name__ == "__main__":

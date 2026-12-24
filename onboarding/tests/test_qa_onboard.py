@@ -135,6 +135,7 @@ class LayerAndStackTests(unittest.TestCase):
         self.assertEqual(L("tests/api/orders.spec.ts", "page.goto('/')"), "api")  # la carpeta manda
         self.assertEqual(L("java-restassured-selenium/src/test/java/x/api/AuthTest.java", ""), "api")
         self.assertEqual(L("src/test/java/x/OrdersIT.java", ""), "api")
+        self.assertEqual(L("tests/integracion/test_pagos.py", ""), "api")
         self.assertEqual(L("tests/checkout.spec.ts", "await page.goto('/cart')"), "e2e")
         self.assertEqual(L("tests/test_orders.py", "r = requests.post(url)"), "api")
         self.assertEqual(L("src/utils/format.test.ts", "expect(format(1)).toBe('1')"), "unit")

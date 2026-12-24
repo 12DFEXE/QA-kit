@@ -45,6 +45,14 @@ FILES = ("01-analisis.md", "02-casos.md", "03-ejecucion.md", "04-bugs.md", "05-r
 ID_RE = re.compile(r"^@?US(\d+)-S(\d{2,})$")
 US_RE = re.compile(r"^US(\d+)$", re.I)
 LAYERS = ("unit", "component", "api", "e2e", "perf")
+# sinónimos de capa: se escriben distinto pero son la misma capa
+LAYER_ALIASES = {"integracion": "api", "integración": "api"}
+
+
+def canon_layer(text: str) -> str:
+    """'@Integracion' -> 'api'; una capa válida queda igual; cualquier otra cosa, tal cual en minúsculas."""
+    t = text.strip().lstrip("@").strip().lower()
+    return LAYER_ALIASES.get(t, t)
 PRIORITIES = ("alta", "media", "baja")
 RESULTS = {"pasa": "Pasa", "falla": "Falla", "bloqueado": "Bloqueado", "no ejecutado": "No ejecutado"}
 SEVERITIES = ("crítica", "alta", "media", "baja")
@@ -168,7 +176,7 @@ def cases_from_features(source: Path) -> list[dict[str, str]]:
                 tags = feature_tags + pending
                 pending = []
                 ids = [norm_id(t) for t in tags if norm_id(t)]
-                layers = [t[1:].lower() for t in tags if t[1:].lower() in LAYERS]
+                layers = [canon_layer(t) for t in tags if canon_layer(t) in LAYERS]
                 current = {"id": ids[0] if ids else "", "caso": line.split(":", 1)[1].strip(),
                            "capa": layers[0] if len(layers) == 1 else "", "given": [], "when": [], "then": []}
                 current["prioridad"] = priorities.get(current["id"], "")
@@ -354,7 +362,7 @@ def cmd_check(folder: Path) -> list[Issue]:
         known[sid] = c
         if US_RE.match(us) and not sid.startswith(us + "-"):
             issues.append(Issue("warning", "M003", f"{sid} no pertenece a la historia {us}.", where))
-        capa = c.get("capa", "").lower().strip("@ ")
+        capa = canon_layer(c.get("capa", ""))
         if capa not in LAYERS:
             issues.append(Issue("error", "M004", f"{sid}: la capa debe ser una sola de unit, component, api, e2e o perf (tiene {c.get('capa', '')!r}).", where))
         prio = c.get("prioridad", "").lower()
@@ -501,7 +509,7 @@ def features_issues(folder: Path, features: Path) -> list[Issue]:
             issues.append(Issue("error", "M050", f"{sid} está en los .feature pero no tiene caso: corré sync."))
             continue
         where = f"02-casos.md:{c['_line']}"
-        if c.get("capa", "").lower().strip("@ ") != fc["capa"]:
+        if canon_layer(c.get("capa", "")) != fc["capa"]:
             issues.append(Issue("error", "M052", f"{sid}: la capa ({c.get('capa')}) no coincide con el .feature ({fc['capa']}).", where))
         if fc["prioridad"] and c.get("prioridad", "").lower() != fc["prioridad"].lower():
             issues.append(Issue("warning", "M053", f"{sid}: la prioridad ({c.get('prioridad') or 'vacía'}) no coincide con la Test Strategy ({fc['prioridad']}).", where))
@@ -611,7 +619,7 @@ def metrics(folder: Path, ciclo: str | None = None) -> dict:
     veredicto = suggest_verdict(estado, {sid: c.get("prioridad", "") for sid, c in ids.items()},
                                 [b.get("severidad", "") for b in open_bugs])
 
-    por_capa = {l: sum(1 for c in ids.values() if c.get("capa", "").lower().strip("@ ") == l) for l in LAYERS}
+    por_capa = {l: sum(1 for c in ids.values() if canon_layer(c.get("capa", "")) == l) for l in LAYERS}
     por_ciclo: dict[str, dict[str, str]] = {sid: {} for sid in ids}
     resumen_ciclos = []
     for c in ciclos:

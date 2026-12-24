@@ -198,6 +198,14 @@ class SddSyncTests(unittest.TestCase):
     def test_in_sync_after_new(self):
         self.assertEqual(qa_manual.features_issues(self.story, SDD_EXAMPLE), [])
 
+    def test_integracion_alias_counts_as_api(self):
+        path = self.story / "02-casos.md"
+        lines = [l.replace(" | api | ", " | integracion | ", 1) if l.startswith("| US1-S01 ") else l
+                 for l in path.read_text(encoding="utf-8").splitlines()]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.assertIn("| integracion |", path.read_text(encoding="utf-8"))
+        self.assertEqual(qa_manual.features_issues(self.story, SDD_EXAMPLE), [])
+
     def test_drift_is_reported(self):
         self.edit_cases("| e2e | Media |", "| api | Media |")                       # capa de US1-S03
         self.edit_cases("| Elegir una opción del dropdown la deja seleccionada |", "| Dropdown |")

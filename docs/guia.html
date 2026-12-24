@@ -315,7 +315,7 @@ python $QA_KIT_HOME/manual/scripts/qa_manual.py summary qa/manual --strict --htm
   <div class="wrap">
     <h2>Reglas que valen en todo el kit</h2>
     <div class="grid2">
-      <div class="card"><h3>Un ID y una capa</h3><p>Cada escenario tiene un ID único <code>@US&lt;n&gt;-S&lt;nn&gt;</code> y se prueba en una sola capa: unit, component, API, E2E o perf (performance). La capa la decide la Test Strategy, no quien automatiza. <code>qa_check.py lint</code> y <code>qa_manual.py check</code> lo verifican. Seguridad no es una capa: es un tipo, con la etiqueta <code>@seguridad</code> en la capa que corresponda.</p></div>
+      <div class="card"><h3>Un ID y una capa</h3><p>Cada escenario tiene un ID único <code>@US&lt;n&gt;-S&lt;nn&gt;</code> y se prueba en una sola capa: unit, component, API, E2E o perf (performance). La capa la decide la Test Strategy, no quien automatiza. <code>qa_check.py lint</code> y <code>qa_manual.py check</code> lo verifican. La capa API acepta el sinónimo <code>@integracion</code>. Seguridad no es una capa: es un tipo, con la etiqueta <code>@seguridad</code> en la capa que corresponda. Regresión tampoco: se marca con <code>@regresion</code> y conviene automatizarla; a <code>manual/</code> va solo la parte que todavía se hace a mano.</p></div>
       <div class="card"><h3>Sin credenciales en archivos</h3><p>Usuarios y claves van solo en variables de entorno. <code>manual check</code> marca las que encuentre escritas, <code>onboarding</code> las informa sin copiar el valor y las exportaciones a HTML se niegan si hay alguna.</p></div>
       <div class="card"><h3>Lo determinístico, en scripts</h3><p>Todo lo que se puede calcular (lint, cobertura, tareas, métricas, veredicto sugerido, inventario) lo hace un script de Python sin dependencias. La IA solo completa lo que necesita criterio y no puede aflojar un veredicto.</p></div>
       <div class="card"><h3>Verificar el kit</h3><p>Desde la raíz del kit:</p>
@@ -360,7 +360,7 @@ const stages = [
    id:"TypeScript\ntest('@<m>US1-S03</m> agregar y borrar un elemento', { tag: '@e2e' }, ...)\n\nC#\n[Fact(DisplayName = \"@<m>US1-S03</m> agregar y borrar un elemento\")]\n\nJava\n@Tag(\"<m>US1-S03</m>\")\n\nPython\n@pytest.mark.scenario(\"<m>US1-S03</m>\")"},
   {k:'manual', name:'manual', sub:'Probar a mano',
    q:'¿Qué se probó a mano, con qué evidencia y qué se encontró?',
-   when:'Por historia, para lo que no se automatiza, la regresión manual y la exploración.',
+   when:'Por historia, para lo que no conviene o no se puede automatizar: la historia que todavía cambia, la exploración, la UAT y la parte de la regresión que sigue siendo manual.',
    does:'Carga los casos desde los .feature, registra cada ejecución por ciclo, los bugs y las sesiones exploratorias; valida todo y calcula el veredicto.',
    out:'Una carpeta por historia (6 partes) y reportes en markdown o HTML',
    idnote:'El caso manual y cada ejecución llevan el mismo ID.',
@@ -410,7 +410,7 @@ const diff = [
   ['onboarding', '¿Qué sistema tengo enfrente y por dónde empiezo?', 'Una vez por empresa o equipo; se repite para ver avances', 'Carpetas de repos', 'mapa-qa.md + inventory.json', 'Script determinístico + comando de IA /qa-onboard'],
   ['sdd', '¿Qué pruebo, en qué capa, y está lista la historia?', 'Por historia, dentro del flujo de Spec Kit', 'spec.md, plan, tasks.md, resultados', 'strategy, .feature, gate, verify, trace, report', '7 comandos de IA con hooks + qa_check.py'],
   ['automation', '¿El escenario sigue pasando en cada cambio?', 'Solo si el repo no tiene tests: se instala una vez y corre siempre', 'Escenarios con ID y capa', 'Tests y reporte JUnit/TRX', 'Código propio del stack elegido'],
-  ['manual', '¿Qué se probó a mano y qué se encontró?', 'Por historia y por ciclo de regresión', 'Los .feature de sdd', 'Casos, ejecuciones, bugs, exploratoria, reporte, HTML', 'Markdown + qa_manual.py']
+  ['manual', '¿Qué se probó a mano y qué se encontró?', 'Por historia, y por ciclo para la regresión que no está automatizada', 'Los .feature de sdd', 'Casos, ejecuciones, bugs, exploratoria, reporte, HTML', 'Markdown + qa_manual.py']
 ];
 document.getElementById('diff').innerHTML = diff.map(r => `<tr>${r.map((c, i) => `<td>${i === 0 ? `<code>${esc(c)}</code>` : esc(c)}</td>`).join('')}</tr>`).join('');
 

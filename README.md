@@ -48,13 +48,17 @@ aunque estén en otro repo clonado al lado. `onboarding` deja el comando listo e
 |---|---|---|---|
 | Unitario | `unit` | Una función o una clase, sin I/O | — (la escribe desarrollo con el framework del repo) |
 | Componente | `component` | Un servicio o un componente de UI entero, levantado en el test con sus dependencias simuladas. No necesita entorno | [component/](automation/component/): Node, .NET, Java y Python (va en el repo de la app) |
-| Integración y API | `api` | El sistema desplegado, por su API, con sus dependencias reales (base, otros servicios, login) | Los 4 stacks |
+| Integración y API | `api` (o su sinónimo `integracion`) | El sistema desplegado, por su API, con sus dependencias reales (base, otros servicios, login) | Los 4 stacks |
 | End-to-end | `e2e` | Recorridos del usuario por la UI integrada | Los 4 stacks |
 | Performance | `perf` | Tiempo de respuesta y errores bajo carga, con umbral numérico | `k6-perf`, `jmeter-perf` |
 
-"Funcional" no es una capa: es el tipo de casi todos los escenarios, en cualquier capa. Lo exploratorio, la regresión por ciclos y la UAT viven en `manual/`.
+Si el equipo le dice "integración" a esta capa, se puede escribir `@integracion` (o `integracion` en la Matriz y en `manual/`): el kit la trata como `api`, y los proyectos que ya usan `@api` siguen igual.
 
-**Regresión** tampoco es una capa: es volver a correr escenarios que ya existen. Se marca con una etiqueta (`@regresion`) en los escenarios que entran en la suite de regresión, en cualquier capa; `verify --etiqueta regresion` verifica solo esos, y en `manual/` cada pasada es un ciclo (R1, R2…).
+"Funcional" no es una capa: es el tipo de casi todos los escenarios, en cualquier capa.
+
+**Regresión** tampoco es una capa: es volver a correr escenarios que ya existen, y **conviene automatizarla**. Se marca con la etiqueta `@regresion` en los escenarios que entran en la suite de regresión, en cualquier capa; el CI corre esos tests en cada cambio y `verify --etiqueta regresion` verifica solo esos. A `manual/` va solo la parte de la regresión que todavía no se puede automatizar, registrada por ciclo (R1, R2…). Un caso que se repite a mano en cada ciclo es candidato a pasar a un test con `@regresion`.
+
+**`manual/`** es para lo que no conviene o no se puede automatizar: la historia nueva mientras cambia todos los días, la prueba exploratoria, lo que se juzga mirando (diseño, textos), la UAT y lo que no tiene un entorno automatizable (por ejemplo, un pago real con un banco). Cada ejecución queda con su ID, y `sdd verify --manual` la cuenta igual que un test automático para el veredicto.
 
 **Seguridad** tampoco es una capa, es un tipo: el escenario va en su capa y lleva la etiqueta `@seguridad`. Los casos funcionales (sin sesión, token inválido, datos de otro usuario) van en `api` o `e2e`, en el stack del equipo; el escaneo pasivo de la aplicación desplegada (DAST) lo hace [automation/zap-security](automation/zap-security/) y lleva además `@dast`. `sdd review` pregunta por los casos de seguridad que la spec no define, `lint` avisa si hay riesgo Alto de seguridad sin escenarios `@seguridad` (W022), `report` los cuenta aparte y `onboarding` avisa si el CI de un repo no corre ningún análisis de seguridad.
 

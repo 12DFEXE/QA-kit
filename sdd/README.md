@@ -111,6 +111,8 @@ Reglas de `lint` (todas son errores salvo las `W`):
 | E023 | Un escenario `perf` dice su umbral con un número y su unidad (`500 ms`, `1 %`, `20 usuarios`) |
 | W022 | Si el Impacto tiene un riesgo Alto de seguridad (login, sesión, permisos, datos personales, pagos), hay al menos un escenario `@seguridad` |
 
+La capa `api` acepta el sinónimo `integracion` (`@integracion` en el `.feature`, `integracion` en la Matriz o en `carpetas` de la configuración): es la misma capa, y `@api @integracion` juntas no cuentan como dos.
+
 Seguridad es un **tipo** de prueba, no una capa: el escenario lleva su capa (`api`, `e2e`…) y además la etiqueta `@seguridad`; `report` los cuenta aparte. Un escaneo DAST lleva también `@dast` y lo corre [automation/zap-security](../automation/zap-security/).
 
 `verify --etiqueta dast` verifica solo los escenarios con esa etiqueta y `--sin-etiqueta dast` los excluye: así un job de CI verifica lo que él corre (el stack excluye `@dast`, el job del escáner verifica solo `@dast`), igual que `--capas`.

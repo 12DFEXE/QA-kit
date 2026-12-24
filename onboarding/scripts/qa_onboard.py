@@ -94,7 +94,7 @@ LAYER_PATH = (
     ("perf", re.compile(r"(^|[_.-])(perf|performance|load|loadtest|load-tests?|stress|soak|k6|jmeter|gatling|locust)([_.-]|$)", re.I)),
     ("e2e", re.compile(r"(^|[_.-])(e2e|end-to-end|ui|cypress|selenium|acceptance|browser)([_.-]|$)", re.I)),
     ("component", re.compile(r"(^|[_.-])(component|components|componente|componentes)([_.-]|$)", re.I)),
-    ("api", re.compile(r"(^|[_.-])(api|apis|integration|integrations|contract|contracts|it)([_.-]|$)", re.I)),
+    ("api", re.compile(r"(^|[_.-])(api|apis|integration|integrations|integracion|integraciones|contract|contracts|it)([_.-]|$)", re.I)),
     ("unit", re.compile(r"(^|[_.-])(unit|units)([_.-]|$)", re.I)),
 )
 TEST_PATH = re.compile(r"(^|/)(tests?|specs?|__tests__|e2e|testing)(/|$)", re.I)

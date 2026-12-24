@@ -42,6 +42,14 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 LAYERS = ("unit", "component", "api", "e2e", "perf")
+# sinónimos de capa: se escriben distinto pero son la misma capa
+LAYER_ALIASES = {"integracion": "api", "integración": "api"}
+
+
+def canon_layer(text: str) -> str:
+    """'@Integracion' -> 'api'; una capa válida queda igual; cualquier otra cosa, tal cual en minúsculas."""
+    t = text.strip().lstrip("@").strip().lower()
+    return LAYER_ALIASES.get(t, t)
 # seguridad es un tipo de prueba, no una capa: se marca con @seguridad en un escenario de cualquier capa
 SECURITY_TAGS = {"@seguridad", "@security"}
 # temas de una spec o de un área de impacto que piden pruebas de seguridad
@@ -163,7 +171,7 @@ def parse_feature(path: Path, root: Path | None = None) -> list[Scenario]:
                 m = ID_TAG.match(t)
                 if m:
                     sc.ids.append(norm_id(*m.groups()))
-            sc.layers = sorted({t[1:].lower() for t in all_tags if t[1:].lower() in LAYERS})
+            sc.layers = sorted({canon_layer(t) for t in all_tags if canon_layer(t) in LAYERS})
             sc.reqs = sorted({REQ_TAG.match(t).group(1) for t in all_tags if REQ_TAG.match(t)})
             sc.manual = any(t.lower() == "@manual" for t in all_tags)
             sc.security = any(t.lower() in SECURITY_TAGS for t in all_tags)
@@ -269,7 +277,7 @@ def lint(qa_dir: Path, spec: Path | None) -> tuple[list[Scenario], list[Issue]]:
             if row is None:
                 issues.append(Issue("error", "E011", f"{sid} no está en la Matriz de escenarios de la Test Strategy.", where))
                 continue
-            capa = row.get("capa", "").strip().lower().lstrip("@")
+            capa = canon_layer(row.get("capa", ""))
             if sc.layer and capa != sc.layer:
                 issues.append(Issue("error", "E012", f"{sid}: la capa del .feature (@{sc.layer}) no coincide con la Test Strategy ({capa or 'vacía'}).", where))
             if sc.layer == "perf" and not PERF_THRESHOLD.search(" ".join([sc.title, sc.steps, row.get("escenario", "")])):
@@ -675,7 +683,7 @@ class QaConfig:
         return [value] if isinstance(value, str) else [v for v in (value or []) if isinstance(v, str)]
 
     def folders(self) -> dict[str, list[str]]:
-        return {k: self._list(v) for k, v in (self.data.get("carpetas") or {}).items()}
+        return {canon_layer(k): self._list(v) for k, v in (self.data.get("carpetas") or {}).items()}
 
     def tag_folders(self) -> dict[str, list[str]]:
         return {k.lstrip("@").lower(): self._list(v) for k, v in (self.data.get("etiquetas") or {}).items()}
