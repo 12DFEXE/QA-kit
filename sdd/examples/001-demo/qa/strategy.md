@@ -7,7 +7,7 @@
 | Área | Cambio | Riesgo | Motivo |
 |---|---|---|---|
 | API `/posts` | Lectura y alta de posts | Medio | Contrato consumido por la UI |
-| UI elementos | Alta/baja dinámica y dropdown | Bajo | Sin persistencia |
+| UI elementos | Alta/baja dinámica y dropdown, también desde el navegador de un celular | Bajo | Sin persistencia |
 | Autenticación | Login por API y sesión de UI | Alto | Protege la creación de datos y el área privada |
 
 **Fuera de alcance:** edición de posts, registro de usuarios y recuperación de clave.
@@ -19,7 +19,7 @@
 | unit | — (no hay lógica propia en esta demo) | — |
 | component | Validación del alta de posts con la demo-app levantada dentro del test y el store reemplazado por un doble | `automation/componente/` (va en el repo de la app) |
 | api | Contrato (`automation/funcional/contracts/post.schema.json`) y códigos de estado de `/api/posts` | Stack de `automation/` |
-| e2e | Interacción del usuario en la página | Stack de `automation/` |
+| e2e | Interacción del usuario en la página; en el celular, con la etiqueta `@mobile` | Stack de `automation/`; mobile: `automation/funcional/mobile-appium` (Chrome en un emulador Android) |
 | perf | Tiempo de respuesta y errores de `GET /api/posts/{id}` con carga concurrente | `automation/performance/k6` |
 
 **Seguridad** (tipo, no capa: etiqueta `@seguridad`): acceso sin token o con token inválido, área privada sin sesión (api y e2e, en el stack) y escaneo pasivo DAST de la aplicación desplegada (`automation/seguridad/zap`, etiqueta `@dast`).
@@ -35,6 +35,7 @@
 | US1-S05 | Crear un post sin token devuelve 401 | api | FR-005 | Alta |
 | US1-S06 | Crear un post con datos inválidos devuelve 400 con el detalle y no lo guarda | component | FR-010 | Media |
 | US1-S09 | Crear un post con un token inválido devuelve 401 | api | FR-005 | Alta |
+| US1-S10 | Agregar y borrar un elemento desde el navegador de un celular | e2e | FR-011 | Media |
 | US1-S08 | Consultar un post con 20 usuarios concurrentes: p95 < 500 ms y errores < 1 % | perf | FR-008 | Media |
 | US2-S01 | Ingresar con credenciales válidas devuelve un token | api | FR-006 | Alta |
 | US2-S02 | Ingresar con una clave incorrecta devuelve 401 | api | FR-006 | Alta |

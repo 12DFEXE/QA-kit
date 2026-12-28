@@ -16,3 +16,11 @@ Característica: US1 · UI de elementos
     Dado que estoy en la página del dropdown
     Cuando elijo "Option 2"
     Entonces el dropdown tiene el valor "2"
+
+  @US1-S10 @mobile @FR-011
+  Escenario: Agregar y borrar un elemento desde el navegador de un celular
+    Dado que estoy en la página de agregar/borrar elementos en Chrome de un celular Android
+    Cuando agrego un elemento
+    Entonces veo 1 botón "Delete"
+    Cuando lo borro
+    Entonces no veo botones "Delete"

@@ -49,7 +49,7 @@ aunque estén en otro repo clonado al lado. `onboarding` deja el comando listo e
 | Unitario | `unit` | Una función o una clase, sin I/O | — (la escribe desarrollo con el framework del repo) |
 | Componente | `component` | Un servicio o un componente de UI entero, levantado en el test con sus dependencias simuladas. No necesita entorno | [componente/](automation/componente/): Node, .NET, Java y Python (va en el repo de la app) |
 | Integración y API | `api` (o su sinónimo `integracion`) | El sistema desplegado, por su API, con sus dependencias reales (base, otros servicios, login) | `funcional/`, en los 4 lenguajes |
-| End-to-end | `e2e` | Recorridos del usuario por la UI integrada | `funcional/`, en los 4 lenguajes |
+| End-to-end | `e2e` | Recorridos del usuario por la UI integrada (en el celular, con la etiqueta `@mobile`) | `funcional/`, en los 4 lenguajes; mobile: `funcional/mobile-appium` (Android) |
 | Performance | `perf` | Tiempo de respuesta y errores bajo carga, con umbral numérico | `performance/k6`, `performance/jmeter` |
 
 Si el equipo le dice "integración" a esta capa, se puede escribir `@integracion` (o `integracion` en la Matriz y en `manual/`): el kit la trata como `api`, y los proyectos que ya usan `@api` siguen igual.

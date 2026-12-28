@@ -13,6 +13,7 @@ automation/
 │   ├── csharp-xunit-playwright/   Tests/Api/ y Tests/E2E/
 │   ├── java-restassured-selenium/ tests/api/ y tests/e2e/
 │   ├── python-pytest/             tests/api/ y tests/e2e/
+│   ├── mobile-appium/             tests/e2e/ en el celular (@mobile)
 │   └── contracts/                 esquemas JSON que comparten los 4
 ├── componente/     un servicio probado solo, con sus dependencias simuladas (va en el repo de la app)
 │   └── node-test/, dotnet-webapplicationfactory/, java-spring-mockmvc/, python-fastapi/
@@ -41,6 +42,7 @@ En cada proyecto funcional, API y E2E están separadas en dos carpetas pero comp
 | [funcional/csharp-xunit-playwright/](funcional/csharp-xunit-playwright/) | `dotnet test` | `--filter "Layer=api"` | `--filter "Scenario=US1-S03"` |
 | [funcional/java-restassured-selenium/](funcional/java-restassured-selenium/) | `./mvnw test` | `-Dgroups=api` | `-Dgroups=US1-S03` |
 | [funcional/python-pytest/](funcional/python-pytest/) | `uv run pytest` | `-m api` | `--scenario US1-S03` |
+| [funcional/mobile-appium/](funcional/mobile-appium/) (E2E en Android, `@mobile`) | `bash ci/run-android.sh` | — (todo es `e2e`) | `uv run pytest --scenario US1-S10` |
 | [componente/](componente/) (capa `component`) | según la plantilla: `npm test`, `dotnet test`, `./mvnw test`, `uv run pytest` | — (todo es `component`) | — |
 | [performance/k6/](performance/k6/) (capa `perf`) | `for f in tests/perf/*.js; do k6 run "$f"; done` | — (todo es `perf`) | `k6 run tests/perf/US1-S08_consulta_post.js` |
 | [performance/jmeter/](performance/jmeter/) (capa `perf`) | `python run.py` | — (todo es `perf`) | `python run.py plans/US1-S08_consulta_post.jmx` |
@@ -93,6 +95,7 @@ Builder `newPost()` para armar datos válidos + `PostData` (`create()` como prec
 | @US2-S02 | API | Login con clave incorrecta devuelve 401 |
 | @US2-S03 | E2E | Un usuario que ingresó ve su nombre en el área privada |
 | @US2-S04 | E2E · seguridad | Sin sesión, el área privada redirige al login |
+| @US1-S10 | E2E · mobile | Agregar y borrar un elemento desde Chrome de un celular Android (solo en [funcional/mobile-appium](funcional/mobile-appium/)) |
 
 En performance y seguridad: `@US1-S08` (perf, en [performance/k6](performance/k6/) y [performance/jmeter](performance/jmeter/)) y `@US2-S05` (escaneo pasivo, en [seguridad/zap](seguridad/zap/)). En las plantillas de componente: `@US1-S06` (crear un post con datos inválidos devuelve 400 y no lo guarda, en [componente](componente/)).
 

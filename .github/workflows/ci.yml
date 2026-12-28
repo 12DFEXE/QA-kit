@@ -59,7 +59,7 @@ jobs:
         if: always()
         working-directory: .
         run: >
-          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas unit api e2e --sin-etiqueta dast
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas unit api e2e --sin-etiqueta dast mobile
           --tests automation/funcional/typescript-playwright/tests
           --results automation/funcional/typescript-playwright/reports/junit.xml
 
@@ -88,7 +88,7 @@ jobs:
         if: always()
         working-directory: .
         run: >
-          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas unit api e2e --sin-etiqueta dast
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas unit api e2e --sin-etiqueta dast mobile
           --tests automation/funcional/csharp-xunit-playwright/QaKit.Tests
           --results automation/funcional/csharp-xunit-playwright/reports/results.trx
 
@@ -117,7 +117,7 @@ jobs:
         if: always()
         working-directory: .
         run: >
-          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas unit api e2e --sin-etiqueta dast
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas unit api e2e --sin-etiqueta dast mobile
           --tests automation/funcional/java-restassured-selenium/src/test
           --results automation/funcional/java-restassured-selenium/target/surefire-reports/TEST-*.xml
 
@@ -144,7 +144,7 @@ jobs:
         if: always()
         working-directory: .
         run: >
-          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas unit api e2e --sin-etiqueta dast
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas unit api e2e --sin-etiqueta dast mobile
           --tests automation/funcional/python-pytest/tests
           --results automation/funcional/python-pytest/reports/junit.xml
 
@@ -315,3 +315,59 @@ jobs:
           python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas component
           --tests automation/componente/python-fastapi/tests
           --results automation/componente/python-fastapi/reports/junit.xml
+
+  mobile-appium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: automation/funcional/mobile-appium
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/demo-app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: astral-sh/setup-uv@v6
+      - name: Instalar Appium y el driver de Android
+        run: |
+          npm install -g appium@4.1.0
+          appium driver install uiautomator2@10.13.0
+      - name: Dependencias de los tests
+        run: uv sync
+      - name: Habilitar KVM (el emulador necesita aceleración)
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Arrancar Appium
+        run: |
+          nohup appium server --allow-insecure "uiautomator2:chromedriver_autodownload" --log "$RUNNER_TEMP/appium.log" > /dev/null 2>&1 &
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:4723/status > /dev/null && exit 0; sleep 2; done
+          echo "::error::Appium no respondió en 60 s"; cat "$RUNNER_TEMP/appium.log"; exit 1
+      - name: Escenarios mobile en el emulador Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          working-directory: automation/funcional/mobile-appium
+          script: bash ci/run-android.sh
+      - name: Subir evidencia de fallos y log de Appium
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-mobile-appium
+          path: |
+            automation/funcional/mobile-appium/reports
+            ${{ runner.temp }}/appium.log
+      - name: Verificar escenarios (sdd)
+        if: always()
+        working-directory: .
+        run: >
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --etiqueta mobile
+          --tests automation/funcional/mobile-appium/tests
+          --results automation/funcional/mobile-appium/reports/junit.xml

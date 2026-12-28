@@ -450,6 +450,9 @@ class ExistingAutomationTests(unittest.TestCase):
         self.assertNotIn("cp -r", text)
         self.assertIn('--init --dir "<carpeta del proyecto de tests>"', text)
         self.assertIn('automation/componente/node-test', text)  # app Express sin tests de componente
+        mobile = {"nombre": "app", "ruta": "/r/app", "lenguajes": {"TypeScript": 9}, "frameworks_app": ["React Native"]}
+        self.assertIn('automation/funcional/mobile-appium', "\n".join(qa_onboard.start_commands([mobile])))
+        self.assertTrue((Path(qa_onboard.__file__).resolve().parents[2] / "automation" / "funcional" / "mobile-appium").is_dir())
         section = "\n".join(qa_onboard.automation_section([r]))
         self.assertIn("| web | tiene automatización (12 archivos de test; Playwright) | configurado | usar ese proyecto", section)
 

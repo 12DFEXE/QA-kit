@@ -1,0 +1,23 @@
+[project]
+name = "qa-kit-mobile-appium"
+version = "0.1.0"
+description = "Plantilla de automatización QA mobile: Python + pytest + Appium (Android, Chrome del celular o app nativa)."
+requires-python = ">=3.11"
+dependencies = [
+    "Appium-Python-Client>=6.8",
+    "pytest>=8.4",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --junitxml=reports/junit.xml"
+log_level = "INFO"
+markers = [
+    "e2e: escenario cuya capa (según la Test Strategy) es E2E",
+    "mobile: escenario que corre en un celular o emulador (etiqueta @mobile)",
+    "scenario(id): ID del escenario, p. ej. scenario('US1-S10') para @US1-S10",
+]

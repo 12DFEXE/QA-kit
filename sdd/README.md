@@ -115,6 +115,8 @@ Reglas de `lint` (todas son errores salvo las `W`):
 
 La capa `api` acepta el sinónimo `integracion` (`@integracion` en el `.feature`, `integracion` en la Matriz o en `carpetas` de la configuración): es la misma capa, y `@api @integracion` juntas no cuentan como dos.
 
+**Mobile** tampoco es una capa: un recorrido en el celular es `e2e` y lleva además `@mobile`. Con `.specify/qa-config.json` (`--stack funcional/mobile-appium`) esos escenarios van a su proyecto, y `verify --etiqueta mobile` / `--sin-etiqueta mobile` separa el job del emulador del de la web.
+
 Seguridad es un **tipo** de prueba, no una capa: el escenario lleva su capa (`api`, `e2e`…) y además la etiqueta `@seguridad`; `report` los cuenta aparte. Un escaneo DAST lleva también `@dast` y lo corre [automation/seguridad/zap](../automation/seguridad/zap/).
 
 `verify --etiqueta dast` verifica solo los escenarios con esa etiqueta y `--sin-etiqueta dast` los excluye: así un job de CI verifica lo que él corre (el stack excluye `@dast`, el job del escáner verifica solo `@dast`), igual que `--capas`.

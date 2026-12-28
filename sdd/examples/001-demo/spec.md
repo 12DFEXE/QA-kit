@@ -16,6 +16,7 @@ Como usuario quiero consultar y crear posts y manejar elementos de la página pa
 4. **Dado** el dropdown, **cuando** elijo una opción, **entonces** queda seleccionada.
 5. **Dado** 20 usuarios consultando posts a la vez, **cuando** piden un post por ID, **entonces** el 95 % de las respuestas llega en menos de 500 ms.
 6. **Dado** datos inválidos, **cuando** intento crear un post, **entonces** se rechaza con el detalle de cada campo y no se guarda nada.
+7. **Dado** el navegador de un celular, **cuando** agrego y borro un elemento en la página de elementos, **entonces** la lista se actualiza igual que en la computadora.
 
 ### User Story 2 - Ingresar con usuario y clave (Prioridad: P1)
 
@@ -40,3 +41,4 @@ Como usuario registrado quiero ingresar con mi usuario y clave para usar las fun
 - **FR-008**: La consulta de un post por ID DEBE responder con un p95 menor a 500 ms y menos del 1 % de errores con 20 usuarios concurrentes.
 - **FR-009**: La aplicación NO DEBE presentar alertas de riesgo Alto en un escaneo pasivo de seguridad (DAST) de sus páginas y su API.
 - **FR-010**: Crear un post con datos inválidos (`userId` no entero positivo, `title` vacío) DEBE responder 400 con el detalle de cada campo inválido, sin guardar el post.
+- **FR-011**: La página de elementos DEBE poder usarse desde el navegador de un celular Android (Chrome), con el mismo comportamiento que en la computadora.

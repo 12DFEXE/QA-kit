@@ -8,6 +8,7 @@ Un proyecto por lenguaje. Cada uno tiene los tests de **API** y los de **E2E** e
 | [csharp-xunit-playwright/](csharp-xunit-playwright/) | `QaKit.Tests/Tests/Api/` | `QaKit.Tests/Tests/E2E/` |
 | [java-restassured-selenium/](java-restassured-selenium/) | `src/test/java/qakit/tests/api/` | `src/test/java/qakit/tests/e2e/` |
 | [python-pytest/](python-pytest/) | `tests/api/` | `tests/e2e/` |
+| [mobile-appium/](mobile-appium/) | — (la API se prueba en los de arriba) | `tests/e2e/`, en un celular o emulador Android, con `@mobile` |
 
 [contracts/](contracts/) tiene los esquemas JSON que validan los tests de API de los 4. Cada proyecto lo busca en `../contracts` (o en `CONTRACTS_DIR`): al copiar un proyecto, copiá también `contracts/` al lado.
 

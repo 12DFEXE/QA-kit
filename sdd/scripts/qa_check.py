@@ -658,6 +658,9 @@ STACK_PRESETS: dict[str, dict] = {
                                   "resultados": ["target/surefire-reports/TEST-*.xml"], "comandos": ["./mvnw test"]},
     "funcional/python-pytest": {"carpetas": {"api": "tests/api", "e2e": "tests/e2e"}, "resultados": ["reports/junit.xml"],
                       "comandos": ["uv run pytest"]},
+    # mobile va por etiqueta: sus escenarios son e2e, pero con @mobile van a este proyecto y no al de la web
+    "funcional/mobile-appium": {"etiquetas": {"mobile": "tests/e2e"}, "resultados": ["reports/junit.xml"],
+                                "comandos": ["bash ci/run-android.sh"]},
     "performance/k6": {"carpetas": {"perf": "tests/perf"}, "resultados": ["reports/junit-*.xml"],
                 "comandos": ['mkdir -p reports && for f in tests/perf/*.js; do k6 run "$f"; done']},
     "performance/jmeter": {"carpetas": {"perf": "plans"}, "resultados": ["reports/junit-*.xml"], "comandos": ["python run.py"]},

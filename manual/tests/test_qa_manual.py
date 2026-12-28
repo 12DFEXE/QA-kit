@@ -64,8 +64,8 @@ class NewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             story = qa_manual.cmd_new("US1", "Demo", Path(tmp), SDD_EXAMPLE, False)
             cases = qa_manual.read_table(story / "02-casos.md", ("id", "capa"))
-            self.assertEqual([c["id"] for c in cases], ["US1-S01", "US1-S02", "US1-S03", "US1-S04", "US1-S05", "US1-S06", "US1-S08", "US1-S09"])
-            self.assertEqual([c["capa"] for c in cases], ["api", "api", "e2e", "e2e", "api", "component", "perf", "api"])
+            self.assertEqual([c["id"] for c in cases], ["US1-S01", "US1-S02", "US1-S03", "US1-S04", "US1-S05", "US1-S06", "US1-S08", "US1-S09", "US1-S10"])
+            self.assertEqual([c["capa"] for c in cases], ["api", "api", "e2e", "e2e", "api", "component", "perf", "api", "e2e"])
             self.assertEqual(cases[0]["prioridad"], "Alta")  # tomado de strategy.md
             self.assertEqual(qa_manual.cmd_check(story), [])
 
@@ -207,7 +207,7 @@ class SddSyncTests(unittest.TestCase):
         self.assertEqual(qa_manual.features_issues(self.story, SDD_EXAMPLE), [])
 
     def test_drift_is_reported(self):
-        self.edit_cases("| e2e | Media |", "| api | Media |")                       # capa de US1-S03
+        self.edit_cases("| Agregar y borrar un elemento | e2e | Media |", "| Agregar y borrar un elemento | api | Media |")                       # capa de US1-S03
         self.edit_cases("| Elegir una opción del dropdown la deja seleccionada |", "| Dropdown |")
         lines = (self.story / "02-casos.md").read_text(encoding="utf-8").splitlines()
         (self.story / "02-casos.md").write_text("\n".join(l for l in lines if "US1-S05" not in l) + "\n"
@@ -215,7 +215,7 @@ class SddSyncTests(unittest.TestCase):
         self.assertEqual(codes(qa_manual.features_issues(self.story, SDD_EXAMPLE)), ["M050", "M051", "M052", "M054"])
 
     def test_sync_fixes_owned_fields_and_keeps_manual_steps(self):
-        self.edit_cases("| e2e | Media |", "| api | Media |")
+        self.edit_cases("| Agregar y borrar un elemento | e2e | Media |", "| Agregar y borrar un elemento | api | Media |")
         self.edit_cases("Dado que estoy en la página", "Dado que abrí con Chrome la página")
         changes = qa_manual.cmd_sync(self.story, SDD_EXAMPLE, steps=False)
         self.assertEqual(changes, ["~ US1-S03: capa"])

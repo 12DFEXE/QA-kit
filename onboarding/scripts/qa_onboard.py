@@ -50,6 +50,8 @@ KNOWN = {
     "Microsoft.EntityFrameworkCore": ("app", "Entity Framework Core"), "MassTransit": ("app", "MassTransit"),
     "spring-boot": ("app", "Spring Boot"), "quarkus": ("app", "Quarkus"), "micronaut": ("app", "Micronaut"),
     "django": ("app", "Django"), "flask": ("app", "Flask"), "fastapi": ("app", "FastAPI"),
+    "react-native": ("app", "React Native"), "expo": ("app", "Expo"), "@ionic/core": ("app", "Ionic"),
+    "@capacitor/core": ("app", "Capacitor"),
     "graphql": ("app", "GraphQL"), "kafka": ("app", "Kafka"), "rabbitmq": ("app", "RabbitMQ"), "amqplib": ("app", "RabbitMQ"),
     # test
     "jest": ("test", "Jest"), "vitest": ("test", "Vitest"), "mocha": ("test", "Mocha"), "jasmine": ("test", "Jasmine"),
@@ -175,6 +177,9 @@ CI_SECURITY = [
 CI_SECURITY_RE = [(name, re.compile(rx, re.I)) for name, rx in CI_SECURITY]
 BACKEND_APPS = {"Express", "NestJS", "Fastify", "Koa", "ASP.NET Core", "Spring Boot", "Quarkus", "Micronaut", "Django", "Flask", "FastAPI", "GraphQL"}
 FRONTEND_APPS = {"React", "Next.js", "Vue", "Nuxt", "Angular", "Svelte"}
+# app mobile: por framework (npm) o por lenguaje nativo (Swift: iOS; Dart: Flutter)
+MOBILE_APPS = {"React Native", "Expo", "Ionic", "Capacitor"}
+MOBILE_LANGS = {"Swift", "Dart"}
 MANIFEST_NAMES = ("package.json", "pom.xml", "build.gradle", "build.gradle.kts", "pyproject.toml", "go.mod", "Pipfile", "setup.cfg", "Cargo.toml")
 MAX_PROJECTS = 30
 ID_IN_TEXT = re.compile(r"(?<![A-Za-z0-9])US(\d+)[-_]S(\d{2,})(?![0-9])")
@@ -778,6 +783,10 @@ def start_commands(repos: list[dict]) -> list[str]:
         if component and not (target.get("tests_por_capa") or {}).get("component"):
             lines.append(f'# tests de componente ({", ".join(target["frameworks_app"])}): patrón en "$QA_KIT_HOME/automation/componente/{component}" '
                          "(van en el repo de la app, junto al código)")
+        mobile = sorted(set(target.get("frameworks_app") or []) & MOBILE_APPS) or sorted(set(target.get("lenguajes") or {}) & MOBILE_LANGS)
+        if mobile and "Appium" not in (target.get("frameworks_test") or []):
+            lines.append(f'# app mobile ({", ".join(mobile)}): E2E en el celular con "$QA_KIT_HOME/automation/funcional/mobile-appium" '
+                         "(escenarios @e2e @mobile; el emulador o el celular se conectan por adb)")
         lines += [f'cd "{dest}" && specify extension add --dev "$QA_KIT_HOME/sdd"   # si el repo usa Spec Kit',
                   f'python "$QA_KIT_HOME/manual/scripts/qa_manual.py" new US1 "<primera historia>" --root "{dest}/qa/manual"',
                   "```", ""]
