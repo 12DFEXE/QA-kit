@@ -153,6 +153,7 @@ footer code{background:#16306b;color:#fff}
 <nav class="scroll" aria-label="Secciones">
   <a href="#diferencias">Diferencias</a>
   <a href="#onboarding">onboarding</a>
+  <a href="#primer-dia">Primer día</a>
   <a href="#sdd">sdd</a>
   <a href="#automation">automation</a>
   <a href="#manual">manual</a>
@@ -210,6 +211,67 @@ python $QA_KIT_HOME/onboarding/scripts/qa_onboard.py ~/empresa/repos --out qa-ma
 
 <span class="cmt"># una semana después: compara solo con el inventory.json anterior de qa-map</span>
 python $QA_KIT_HOME/onboarding/scripts/qa_onboard.py ~/empresa/repos --out qa-map</pre></div>
+  </div>
+</section>
+
+<section class="band" id="primer-dia">
+  <div class="wrap">
+    <h2>Primer día en una empresa: el onboarding paso a paso</h2>
+    <p class="lead">Lo que hacés, en orden, para pasar de "no conozco nada" a un mapa de QA con lo que hay, dónde está el riesgo y qué hacer en cada repo. Se hace una vez al entrar y se repite cada tanto para ver cómo avanza.</p>
+    <ul class="steps">
+      <li><b>1. Tener lo necesario<em>una sola vez</em></b><div>Python 3.10 o superior, git y acceso de lectura a los repos de la empresa (tu usuario de Bitbucket, GitHub o GitLab). Claude Code es opcional: solo hace falta para el paso 7.</div></li>
+      <li><b>2. Bajar el kit<em>una sola vez</em></b><div>Clonás el repo del kit en tu máquina, por ejemplo en <code>~/qa-kit</code>, y definís la variable <code>QA_KIT_HOME</code> con esa ruta. Los comandos del mapa la usan.</div></li>
+      <li><b>3. Clonar los repos de la empresa<em>en una carpeta aparte</em></b><div>Todos juntos en una carpeta, por ejemplo <code>~/empresa/repos</code>: el de la app, el de tests (si hay), el de infraestructura. Cuantos más, más completo el mapa. Si ya los tenés clonados, usás esa carpeta.</div></li>
+      <li><b>4. Correr el inventario<em>sin IA, unos segundos</em></b><div>El script recorre los repos y escribe <code>mapa-qa.md</code> e <code>inventory.json</code>. No modifica los repos, no lee los <code>.env</code> reales y nunca copia el valor de un secreto.<em>Dejá la salida fuera del kit (por ejemplo, <code>~/empresa/qa-map</code>): el mapa tiene nombres y rutas de la empresa y no tiene que terminar en el repo del kit.</em></div></li>
+      <li><b>5. Leer la sección 1<em>¿ya hay automatización?</em></b><div>Por cada repo dice si ya tiene proyecto de tests y con qué herramienta, si deja el reporte JUnit/TRX que necesita <code>sdd verify</code>, y qué hacer: usar ese proyecto o copiar un stack de <code>automation/</code>.</div></li>
+      <li><b>6. Revisar las alertas<em>sección 2</em></b><div>Repos sin tests, CI que no corre tests ni análisis de seguridad, capas faltantes (backend sin tests de API, frontend sin E2E) y posibles secretos versionados. Los secretos se confirman con el equipo antes de decir nada: muchos son datos de prueba.</div></li>
+      <li><b>7. Completar con IA<em>opcional, con Claude Code</em></b><div>Con el comando <code>/qa-onboard</code> la IA lee lo justo de cada repo y completa las secciones 4 a 8: arquitectura, entornos, zonas de riesgo, plan inicial de QA y preguntas para el equipo. Lo que no sale del código va como pregunta, no se inventa.</div></li>
+      <li><b>8. Validar con el equipo<em>la primera semana</em></b><div>Llevás las preguntas de la sección 8 y las alertas a una charla con desarrollo: entornos, usuarios de prueba, qué corre el CI, qué es crítico para el negocio. Corregís el mapa con lo que te digan.</div></li>
+      <li><b>9. Preparar cada repo<em>sección 7 del mapa</em></b><div>El mapa trae los comandos listos por repo. Si ya hay automatización: crear <code>.specify/qa-config.json</code> apuntando a ese proyecto. Si no hay: copiar el stack sugerido con <code>contracts/</code>, crear el <code>.env</code> desde <code>.env.example</code> y la configuración. Después, instalar la extensión <code>sdd</code> y crear la primera historia de <code>manual/</code>.</div></li>
+      <li><b>10. Repetirlo cada tanto<em>cada semana o cada sprint</em></b><div>El mismo comando sobre la misma carpeta de salida compara con la corrida anterior y suma "Cambios desde el inventario anterior": repos nuevos, tests ganados o perdidos por capa, cambios en el CI y alertas nuevas o resueltas.</div></li>
+    </ul>
+    <div class="grid2">
+      <div class="code" style="margin-top:0"><button class="copy" type="button">Copiar</button><pre><span class="cmt"># Git Bash, macOS o Linux</span>
+<span class="cmt"># 2. el kit (una sola vez)</span>
+git clone &lt;url-del-kit&gt; ~/qa-kit
+export QA_KIT_HOME=~/qa-kit
+
+<span class="cmt"># 3. los repos de la empresa</span>
+mkdir -p ~/empresa/repos &amp;&amp; cd ~/empresa/repos
+git clone &lt;url-del-repo-de-la-app&gt;
+git clone &lt;url-del-repo-de-tests&gt;
+
+<span class="cmt"># 4. el inventario</span>
+python $QA_KIT_HOME/onboarding/scripts/qa_onboard.py \
+  ~/empresa/repos --out ~/empresa/qa-map
+
+<span class="cmt"># 7. opcional: completar con IA desde Claude Code</span>
+cp $QA_KIT_HOME/onboarding/commands/qa-onboard.md ~/.claude/commands/
+<span class="cmt"># y en Claude Code:</span>
+/qa-onboard ~/empresa/repos --out ~/empresa/qa-map
+
+<span class="cmt"># 10. una semana después: el mismo comando del paso 4</span></pre></div>
+      <div class="code" style="margin-top:0"><button class="copy" type="button">Copiar</button><pre><span class="cmt"># Windows, PowerShell</span>
+<span class="cmt"># 2. el kit (una sola vez)</span>
+git clone &lt;url-del-kit&gt; $HOME\qa-kit
+[Environment]::SetEnvironmentVariable("QA_KIT_HOME", "$HOME\qa-kit", "User")
+$env:QA_KIT_HOME = "$HOME\qa-kit"
+
+<span class="cmt"># 3. los repos de la empresa</span>
+mkdir $HOME\empresa\repos; cd $HOME\empresa\repos
+git clone &lt;url-del-repo-de-la-app&gt;
+git clone &lt;url-del-repo-de-tests&gt;
+
+<span class="cmt"># 4. el inventario (si python no existe, usá py)</span>
+python $env:QA_KIT_HOME\onboarding\scripts\qa_onboard.py `
+  $HOME\empresa\repos --out $HOME\empresa\qa-map
+
+<span class="cmt"># 7. opcional: completar con IA desde Claude Code</span>
+copy $env:QA_KIT_HOME\onboarding\commands\qa-onboard.md $HOME\.claude\commands\
+<span class="cmt"># y en Claude Code:</span>
+/qa-onboard ~/empresa/repos --out ~/empresa/qa-map</pre></div>
+    </div>
+    <p class="note">Opciones del script: varias rutas sueltas en vez de una carpeta (<code>qa_onboard.py ../api ../web</code>), <code>--dias 30</code> para cambiar la ventana de git (por defecto 90), <code>--anterior otro/inventory.json</code> para comparar con otra corrida y <code>--sin-comparar</code> para no comparar. El repo de Bitbucket se clona con la URL que muestra el botón "Clone" (por ejemplo <code>https://&lt;servidor&gt;/scm/&lt;PROYECTO&gt;/&lt;repo&gt;.git</code>).</p>
   </div>
 </section>
 
