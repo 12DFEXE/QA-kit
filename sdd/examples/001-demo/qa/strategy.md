@@ -17,12 +17,12 @@
 | Capa | Qué se prueba ahí | Herramienta |
 |---|---|---|
 | unit | — (no hay lógica propia en esta demo) | — |
-| component | Validación del alta de posts con la demo-app levantada dentro del test y el store reemplazado por un doble | `automation/component/` (va en el repo de la app) |
-| api | Contrato (`automation/contracts/post.schema.json`) y códigos de estado de `/api/posts` | Stack de `automation/` |
+| component | Validación del alta de posts con la demo-app levantada dentro del test y el store reemplazado por un doble | `automation/componente/` (va en el repo de la app) |
+| api | Contrato (`automation/funcional/contracts/post.schema.json`) y códigos de estado de `/api/posts` | Stack de `automation/` |
 | e2e | Interacción del usuario en la página | Stack de `automation/` |
-| perf | Tiempo de respuesta y errores de `GET /api/posts/{id}` con carga concurrente | `automation/k6-perf` |
+| perf | Tiempo de respuesta y errores de `GET /api/posts/{id}` con carga concurrente | `automation/performance/k6` |
 
-**Seguridad** (tipo, no capa: etiqueta `@seguridad`): acceso sin token o con token inválido, área privada sin sesión (api y e2e, en el stack) y escaneo pasivo DAST de la aplicación desplegada (`automation/zap-security`, etiqueta `@dast`).
+**Seguridad** (tipo, no capa: etiqueta `@seguridad`): acceso sin token o con token inválido, área privada sin sesión (api y e2e, en el stack) y escaneo pasivo DAST de la aplicación desplegada (`automation/seguridad/zap`, etiqueta `@dast`).
 
 ## 3. Matriz de escenarios
 
@@ -44,7 +44,7 @@
 
 ## 4. Entornos y datos
 
-- **Entornos:** `automation/demo-app` local (`UI_BASE_URL`, `API_BASE_URL`, elegidos con `TEST_ENV`).
+- **Entornos:** `automation/soporte/demo-app` local (`UI_BASE_URL`, `API_BASE_URL`, elegidos con `TEST_ENV`).
 - **Datos:** cada escenario crea sus posts por API con datos únicos y los borra al terminar; no depende de datos precargados.
 - **Carga (perf):** 20 usuarios virtuales durante 30 s contra la demo-app local; el umbral vale para ese entorno, no para producción.
 - **Escaneo DAST:** pasivo (sin ataques) contra la demo-app local; falla con alertas de riesgo Alto.

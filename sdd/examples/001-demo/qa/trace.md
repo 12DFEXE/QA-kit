@@ -1,6 +1,6 @@
 # Trazabilidad — 001-demo
 
-> Generado por `speckit.qa.verify` (`qa_check.py trace`) con los resultados de `automation/python-pytest`, `automation/k6-perf`, `automation/zap-security` y `automation/component/node-test` y la ejecución manual de `manual/examples/US1-demo-de-posts-y-elementos`.
+> Generado por `speckit.qa.verify` (`qa_check.py trace`) con los resultados de `automation/funcional/python-pytest`, `automation/performance/k6`, `automation/seguridad/zap` y `automation/componente/node-test` y la ejecución manual de `manual/examples/US1-demo-de-posts-y-elementos`.
 
 **Requisitos:** 10 — VERIFICADO: 10.
 

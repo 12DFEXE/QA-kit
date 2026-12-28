@@ -1,6 +1,6 @@
 # Reporte de QA — 001-demo
 
-> Generado por `speckit.qa.report` con los resultados de `automation/python-pytest`, `automation/k6-perf`, `automation/zap-security` y `automation/component/node-test` contra la demo-app.
+> Generado por `speckit.qa.report` con los resultados de `automation/funcional/python-pytest`, `automation/performance/k6`, `automation/seguridad/zap` y `automation/componente/node-test` contra la demo-app.
 
 **Veredicto sugerido:** APTO
 

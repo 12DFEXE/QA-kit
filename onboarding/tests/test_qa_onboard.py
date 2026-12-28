@@ -401,8 +401,10 @@ class FollowUpTests(unittest.TestCase):
     def test_start_commands_use_existing_kit_paths(self):
         kit = Path(qa_onboard.__file__).resolve().parents[2]
         for stack in qa_onboard.STACK_DIRS:
-            self.assertTrue((kit / "automation" / stack / ".env.example").exists(), stack)
-        self.assertTrue((kit / "automation" / "contracts").is_dir())
+            self.assertTrue((kit / "automation" / "funcional" / stack / ".env.example").exists(), stack)
+        for template in set(qa_onboard.COMPONENT_TEMPLATES.values()):
+            self.assertTrue((kit / "automation" / "componente" / template).is_dir(), template)
+        self.assertTrue((kit / "automation" / "funcional" / "contracts").is_dir())
         self.assertTrue((kit / "sdd" / "extension.yml").exists())
         self.assertTrue((kit / "manual" / "scripts" / "qa_manual.py").exists())
         _, md = self.run_map()
@@ -412,11 +414,11 @@ class FollowUpTests(unittest.TestCase):
         # sin tests: se copia el stack con contracts/ al lado
         bare = {"nombre": "web", "ruta": "/r/web", "lenguajes": {"TypeScript": 5}}
         text = "\n".join(qa_onboard.start_commands([bare]))
-        self.assertIn('cp -r "$QA_KIT_HOME/automation/typescript-playwright" "/r/web/qa/typescript-playwright"', text)
+        self.assertIn('cp -r "$QA_KIT_HOME/automation/funcional/typescript-playwright" "/r/web/qa/typescript-playwright"', text)
         self.assertIn("/r/web/qa/contracts", text)
-        self.assertIn('config --root "/r/web" --init --stack typescript-playwright --dir "qa/typescript-playwright"', text)
+        self.assertIn('config --root "/r/web" --init --stack funcional/typescript-playwright --dir "qa/typescript-playwright"', text)
         for template in set(qa_onboard.COMPONENT_TEMPLATES.values()):
-            self.assertTrue((kit / "automation" / "component" / template / "README.md").exists(), template)
+            self.assertTrue((kit / "automation" / "componente" / template / "README.md").exists(), template)
         self.assertLess(md.index("## 7. Plan inicial"), md.index("### Para arrancar"))
         self.assertLess(md.index("### Para arrancar"), md.index("## 8. Preguntas"))
 
@@ -447,7 +449,7 @@ class ExistingAutomationTests(unittest.TestCase):
         self.assertIn("los casos nuevos van ahí", text)
         self.assertNotIn("cp -r", text)
         self.assertIn('--init --dir "<carpeta del proyecto de tests>"', text)
-        self.assertIn('automation/component/node-test', text)  # app Express sin tests de componente
+        self.assertIn('automation/componente/node-test', text)  # app Express sin tests de componente
         section = "\n".join(qa_onboard.automation_section([r]))
         self.assertIn("| web | tiene automatización (12 archivos de test; Playwright) | configurado | usar ese proyecto", section)
 

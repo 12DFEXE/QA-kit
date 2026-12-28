@@ -13,7 +13,7 @@ Para ver el recorrido completo y en qué se diferencia cada módulo, abrí [docs
 | [onboarding/](onboarding/) | Leer los repos de una empresa nueva y armar el mapa para QA | `qa_onboard.py` + comando `/qa-onboard` |
 | [sdd/](sdd/) | Extensión de QA para GitHub Spec Kit: etapas `review`, `impact`, `bdd`, `tasks`, `gate`, `verify` y `report` | `specify extension add` + `qa_check.py` |
 | [manual/](manual/) | Workspace de prueba manual por historia: análisis, casos, ejecución, bugs y reporte | `qa_manual.py` |
-| [automation/](automation/) | Plantillas de automatización: TypeScript, C#, Java y Python, más performance con k6 o JMeter | Playwright, xUnit, REST Assured, Selenium, pytest, k6, JMeter |
+| [automation/](automation/) | Plantillas de automatización ordenadas por tipo de prueba: `funcional/` (API y E2E en TypeScript, C#, Java y Python), `componente/`, `performance/` (k6, JMeter) y `seguridad/` (ZAP) | Playwright, xUnit, REST Assured, Selenium, pytest, k6, JMeter |
 
 ## Orden de uso
 
@@ -31,7 +31,7 @@ lleve el ID del escenario en el nombre (`US4-S01`) y que la suite deje un report
 | Situación | Dónde se escriben los tests de cada historia | Qué se usa del kit |
 |---|---|---|
 | **Ya hay un repo o proyecto de tests** que funciona (por ejemplo, un repo de E2E en Bitbucket que corre en Jenkins) | En ese repo, con su lenguaje y su framework, al lado de los tests que ya existen | `onboarding`, `sdd` y `manual`. `automation` no se usa |
-| **No hay tests**, o los que hay no sirven de base | En el stack de `automation/` del lenguaje del equipo, copiado al repo (carpeta `qa/`) o subido como repo de tests nuevo | Los 4 módulos |
+| **No hay tests**, o los que hay no sirven de base | En el proyecto de `automation/funcional/` del lenguaje del equipo, copiado al repo (carpeta `qa/`) o subido como repo de tests nuevo | Los 4 módulos |
 
 En los dos casos el circuito de cada historia es el mismo: `sdd` diseña los escenarios, los tests se escriben con el ID en el nombre, el CI los corre,
 lo manual se registra en `manual/` y `sdd verify` y `report` cierran con el veredicto. Los tests que ya existían no se tocan: `sdd` solo sigue los que tienen ID.
@@ -47,10 +47,10 @@ aunque estén en otro repo clonado al lado. `onboarding` deja el comando listo e
 | Nivel | Capa | Qué se prueba | Plantilla en `automation/` |
 |---|---|---|---|
 | Unitario | `unit` | Una función o una clase, sin I/O | — (la escribe desarrollo con el framework del repo) |
-| Componente | `component` | Un servicio o un componente de UI entero, levantado en el test con sus dependencias simuladas. No necesita entorno | [component/](automation/component/): Node, .NET, Java y Python (va en el repo de la app) |
-| Integración y API | `api` (o su sinónimo `integracion`) | El sistema desplegado, por su API, con sus dependencias reales (base, otros servicios, login) | Los 4 stacks |
-| End-to-end | `e2e` | Recorridos del usuario por la UI integrada | Los 4 stacks |
-| Performance | `perf` | Tiempo de respuesta y errores bajo carga, con umbral numérico | `k6-perf`, `jmeter-perf` |
+| Componente | `component` | Un servicio o un componente de UI entero, levantado en el test con sus dependencias simuladas. No necesita entorno | [componente/](automation/componente/): Node, .NET, Java y Python (va en el repo de la app) |
+| Integración y API | `api` (o su sinónimo `integracion`) | El sistema desplegado, por su API, con sus dependencias reales (base, otros servicios, login) | `funcional/`, en los 4 lenguajes |
+| End-to-end | `e2e` | Recorridos del usuario por la UI integrada | `funcional/`, en los 4 lenguajes |
+| Performance | `perf` | Tiempo de respuesta y errores bajo carga, con umbral numérico | `performance/k6`, `performance/jmeter` |
 
 Si el equipo le dice "integración" a esta capa, se puede escribir `@integracion` (o `integracion` en la Matriz y en `manual/`): el kit la trata como `api`, y los proyectos que ya usan `@api` siguen igual.
 
@@ -60,7 +60,7 @@ Si el equipo le dice "integración" a esta capa, se puede escribir `@integracion
 
 **`manual/`** es para lo que no conviene o no se puede automatizar: la historia nueva mientras cambia todos los días, la prueba exploratoria, lo que se juzga mirando (diseño, textos), la UAT y lo que no tiene un entorno automatizable (por ejemplo, un pago real con un banco). Cada ejecución queda con su ID, y `sdd verify --manual` la cuenta igual que un test automático para el veredicto.
 
-**Seguridad** tampoco es una capa, es un tipo: el escenario va en su capa y lleva la etiqueta `@seguridad`. Los casos funcionales (sin sesión, token inválido, datos de otro usuario) van en `api` o `e2e`, en el stack del equipo; el escaneo pasivo de la aplicación desplegada (DAST) lo hace [automation/zap-security](automation/zap-security/) y lleva además `@dast`. `sdd review` pregunta por los casos de seguridad que la spec no define, `lint` avisa si hay riesgo Alto de seguridad sin escenarios `@seguridad` (W022), `report` los cuenta aparte y `onboarding` avisa si el CI de un repo no corre ningún análisis de seguridad.
+**Seguridad** tampoco es una capa, es un tipo: el escenario va en su capa y lleva la etiqueta `@seguridad`. Los casos funcionales (sin sesión, token inválido, datos de otro usuario) van en `api` o `e2e`, en el stack del equipo; el escaneo pasivo de la aplicación desplegada (DAST) lo hace [automation/seguridad/zap](automation/seguridad/zap/) y lleva además `@dast`. `sdd review` pregunta por los casos de seguridad que la spec no define, `lint` avisa si hay riesgo Alto de seguridad sin escenarios `@seguridad` (W022), `report` los cuenta aparte y `onboarding` avisa si el CI de un repo no corre ningún análisis de seguridad.
 
 ## Regla clave
 
@@ -74,7 +74,7 @@ no quien automatiza. El mismo ID sigue al escenario en el `.feature`, el caso ma
 - Python 3.10+ para los scripts de `onboarding/`, `sdd/` y `manual/`, que no tienen dependencias.
 - Spec Kit (`specify`) para la extensión `sdd/`.
 - Para cada stack de `automation/`, lo que indique su README: Node 20+, .NET 10, JDK 21+, Python con `uv`, k6 o JMeter (con Java 17+) para performance, y ZAP o Docker para el escaneo de seguridad.
-- Para correr los ejemplos de automation: Node 20+ para la [demo-app](automation/demo-app/) local (ver [automation/README](automation/README.md)).
+- Para correr los ejemplos de automation: Node 20+ para la [demo-app](automation/soporte/demo-app/) local (ver [automation/README](automation/README.md)).
 
 ## Verificar el kit
 

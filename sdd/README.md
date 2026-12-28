@@ -33,21 +33,23 @@ Conecta `sdd` con el proyecto de tests: dónde se escribe el test de cada capa, 
 
 ```bash
 # después de copiar un stack de automation/ (una vez por stack; se pueden sumar varios)
-python scripts/qa_check.py config --root <repo> --init --stack python-pytest --dir qa/python-pytest
-python scripts/qa_check.py config --root <repo> --init --stack zap-security --dir qa/zap-security
+python scripts/qa_check.py config --root <repo> --init --stack funcional/python-pytest --dir qa/python-pytest
+python scripts/qa_check.py config --root <repo> --init --stack seguridad/zap --dir qa/zap
 # con un proyecto de tests que ya existe: crea la configuración con rutas a completar
 python scripts/qa_check.py config --root <repo> --init --dir tests
 # ver qué quedó y validarla (con --qa-dir, también que cada capa de esa feature tenga carpeta)
 python scripts/qa_check.py config --root <repo> --qa-dir specs/001-x/qa
 ```
 
+`--stack` es la carpeta de la plantilla dentro de `automation/` (`funcional/python-pytest`, `componente/node-test`, `performance/k6`, `seguridad/zap`…). También acepta solo el nombre (`python-pytest`, `k6`, `zap`) y los nombres anteriores a la reorganización (`k6-perf`, `zap-security`, `component/node-test`).
+
 ```json
 {
   "carpetas":   {"api": "qa/python-pytest/tests/api", "e2e": "qa/python-pytest/tests/e2e"},
-  "etiquetas":  {"dast": "qa/zap-security/plans"},
-  "guias":      {"api": "qa/python-pytest/README.md", "e2e": "qa/python-pytest/README.md", "@dast": "qa/zap-security/README.md"},
-  "resultados": ["qa/python-pytest/reports/junit.xml", "qa/zap-security/reports/junit-*.xml"],
-  "comandos":   ["cd \"qa/python-pytest\" && uv run pytest", "cd \"qa/zap-security\" && python run.py"],
+  "etiquetas":  {"dast": "qa/zap/plans"},
+  "guias":      {"api": "qa/python-pytest/README.md", "e2e": "qa/python-pytest/README.md", "@dast": "qa/zap/README.md"},
+  "resultados": ["qa/python-pytest/reports/junit.xml", "qa/zap/reports/junit-*.xml"],
+  "comandos":   ["cd \"qa/python-pytest\" && uv run pytest", "cd \"qa/zap\" && python run.py"],
   "manual":     "qa/manual"
 }
 ```
@@ -113,7 +115,7 @@ Reglas de `lint` (todas son errores salvo las `W`):
 
 La capa `api` acepta el sinónimo `integracion` (`@integracion` en el `.feature`, `integracion` en la Matriz o en `carpetas` de la configuración): es la misma capa, y `@api @integracion` juntas no cuentan como dos.
 
-Seguridad es un **tipo** de prueba, no una capa: el escenario lleva su capa (`api`, `e2e`…) y además la etiqueta `@seguridad`; `report` los cuenta aparte. Un escaneo DAST lleva también `@dast` y lo corre [automation/zap-security](../automation/zap-security/).
+Seguridad es un **tipo** de prueba, no una capa: el escenario lleva su capa (`api`, `e2e`…) y además la etiqueta `@seguridad`; `report` los cuenta aparte. Un escaneo DAST lleva también `@dast` y lo corre [automation/seguridad/zap](../automation/seguridad/zap/).
 
 `verify --etiqueta dast` verifica solo los escenarios con esa etiqueta y `--sin-etiqueta dast` los excluye: así un job de CI verifica lo que él corre (el stack excluye `@dast`, el job del escáner verifica solo `@dast`), igual que `--capas`.
 
@@ -129,7 +131,7 @@ Códigos de salida: `0` OK · `1` errores (o, en `verify`, fallas; con `--strict
 ```bash
 python scripts/qa_check.py lint --qa-dir examples/001-demo/qa --spec examples/001-demo/spec.md
 python scripts/qa_check.py verify --qa-dir examples/001-demo/qa \
-  --tests ../automation/typescript-playwright/tests --results ../automation/typescript-playwright/reports/junit.xml
+  --tests ../automation/funcional/typescript-playwright/tests --results ../automation/funcional/typescript-playwright/reports/junit.xml
 ```
 
 Tests del validador y de la coherencia de la extensión (manifiesto, comandos, hooks y rutas): `python -m unittest discover -s sdd/tests` (desde la raíz del kit).

@@ -2,33 +2,63 @@
 
 **Solo hace falta si el repo no tiene automatización.** Si ya hay un proyecto de tests, los casos nuevos se escriben ahí con el ID en el nombre y este módulo no se usa (ver «¿Tu empresa ya tiene automatización?» en el [README raíz](../README.md)).
 
-Una plantilla por stack, más la [demo-app](demo-app/) contra la que corren y los [contratos](contracts/) que comparten. Las cuatro primeras implementan los mismos escenarios de ejemplo (unit, API y E2E) con la misma estructura; [k6-perf/](k6-perf/) y [jmeter-perf/](jmeter-perf/) cubren la capa `perf` con k6 o con JMeter, y [zap-security/](zap-security/) hace un escaneo pasivo de seguridad (DAST) con ZAP; los tres sirven para cualquier lenguaje. [component/](component/) muestra el patrón de los tests de componente en Node, .NET, Java y Python: esos van en el repo de la app, junto al código. Los stacks tienen además casos de seguridad funcionales (sin token, token inválido, área privada sin sesión) con la etiqueta `@seguridad`:
-config por variables de entorno → clientes de API → page objects → tests separados por capa.
+## Cómo está ordenado
 
-| Stack | Correr todo | Una capa | Un escenario |
+Por **tipo de prueba**. Todo lo que hay acá es código de pruebas que corre solo (en tu máquina o en el CI) y deja un reporte JUnit XML o TRX con el ID de cada escenario, que lee `sdd verify`.
+
+```
+automation/
+├── funcional/      pruebas funcionales: API y E2E, un proyecto por lenguaje
+│   ├── typescript-playwright/     tests/api/ y tests/e2e/
+│   ├── csharp-xunit-playwright/   Tests/Api/ y Tests/E2E/
+│   ├── java-restassured-selenium/ tests/api/ y tests/e2e/
+│   ├── python-pytest/             tests/api/ y tests/e2e/
+│   └── contracts/                 esquemas JSON que comparten los 4
+├── componente/     un servicio probado solo, con sus dependencias simuladas (va en el repo de la app)
+│   └── node-test/, dotnet-webapplicationfactory/, java-spring-mockmvc/, python-fastapi/
+├── performance/    tiempos y errores bajo carga, con umbral numérico
+│   ├── k6/
+│   └── jmeter/
+├── seguridad/      escaneo pasivo de la aplicación desplegada (DAST)
+│   └── zap/
+└── soporte/        lo que no es una prueba
+    └── demo-app/   la aplicación local contra la que corren los ejemplos
+```
+
+| Carpeta | Capa o tipo | Se copia a | Depende del lenguaje del equipo |
 |---|---|---|---|
-| [typescript-playwright/](typescript-playwright/) | `npm test` | `npm run test:api` | `npm run test:id -- @US1-S03` |
-| [csharp-xunit-playwright/](csharp-xunit-playwright/) | `dotnet test` | `--filter "Layer=api"` | `--filter "Scenario=US1-S03"` |
-| [java-restassured-selenium/](java-restassured-selenium/) | `./mvnw test` | `-Dgroups=api` | `-Dgroups=US1-S03` |
-| [python-pytest/](python-pytest/) | `uv run pytest` | `-m api` | `--scenario US1-S03` |
-| [k6-perf/](k6-perf/) (capa `perf`) | `for f in tests/perf/*.js; do k6 run "$f"; done` | — (todo es `perf`) | `k6 run tests/perf/US1-S08_consulta_post.js` |
-| [jmeter-perf/](jmeter-perf/) (capa `perf`) | `python run.py` | — (todo es `perf`) | `python run.py plans/US1-S08_consulta_post.jmx` |
-| [component/](component/) (capa `component`) | según la plantilla: `npm test`, `dotnet test`, `./mvnw test`, `uv run pytest` | — (todo es `component`) | — |
-| [zap-security/](zap-security/) (seguridad, `@dast`) | `python run.py` | — | `python run.py plans/US2-S05_escaneo_pasivo.yaml` |
+| [funcional/](funcional/) | `api` y `e2e` (y los casos `@seguridad` funcionales) | el repo de tests, o `qa/` dentro de la app, junto con `contracts/` | Sí: se elige uno de los 4 |
+| [componente/](componente/) | `component` | el repo de la **app**, junto al código | Sí: la plantilla del framework de la app |
+| [performance/](performance/) | `perf` | donde quieras | No |
+| [seguridad/](seguridad/) | `@seguridad` `@dast` | donde quieras | No |
+| [soporte/](soporte/) | — | no se copia: es solo para correr los ejemplos | — |
+
+En cada proyecto funcional, API y E2E están separadas en dos carpetas pero comparten el login, la configuración por entorno y los datos de prueba: por eso es un solo proyecto por lenguaje. Estructura: config por variables de entorno → clientes de API → page objects → tests separados por capa.
+
+| Proyecto | Correr todo | Una capa | Un escenario |
+|---|---|---|---|
+| [funcional/typescript-playwright/](funcional/typescript-playwright/) | `npm test` | `npm run test:api` | `npm run test:id -- @US1-S03` |
+| [funcional/csharp-xunit-playwright/](funcional/csharp-xunit-playwright/) | `dotnet test` | `--filter "Layer=api"` | `--filter "Scenario=US1-S03"` |
+| [funcional/java-restassured-selenium/](funcional/java-restassured-selenium/) | `./mvnw test` | `-Dgroups=api` | `-Dgroups=US1-S03` |
+| [funcional/python-pytest/](funcional/python-pytest/) | `uv run pytest` | `-m api` | `--scenario US1-S03` |
+| [componente/](componente/) (capa `component`) | según la plantilla: `npm test`, `dotnet test`, `./mvnw test`, `uv run pytest` | — (todo es `component`) | — |
+| [performance/k6/](performance/k6/) (capa `perf`) | `for f in tests/perf/*.js; do k6 run "$f"; done` | — (todo es `perf`) | `k6 run tests/perf/US1-S08_consulta_post.js` |
+| [performance/jmeter/](performance/jmeter/) (capa `perf`) | `python run.py` | — (todo es `perf`) | `python run.py plans/US1-S08_consulta_post.jmx` |
+| [seguridad/zap/](seguridad/zap/) (`@dast`) | `python run.py` | — | `python run.py plans/US2-S05_escaneo_pasivo.yaml` |
 
 ## Antes de correr: la demo-app
 
-Los ejemplos corren contra [demo-app/](demo-app/), un servidor local propio. En otra terminal:
+Los ejemplos corren contra [soporte/demo-app/](soporte/demo-app/), un servidor local propio. En otra terminal, desde `automation/`:
 
 ```bash
-QA_USER=qa-bot QA_PASSWORD='<la que quieras>' node demo-app/server.js
+QA_USER=qa-bot QA_PASSWORD='<la que quieras>' node soporte/demo-app/server.js
 ```
 
-y en la terminal de los tests, las mismas variables (o copiá `.env.example` a `.env` en el stack y completalas).
+y en la terminal de los tests, las mismas variables (o copiá `.env.example` a `.env` en el proyecto y completalas).
 
 ## Configuración por entorno
 
-Cada stack lee, de mayor a menor prioridad: variables de entorno → `.env.<TEST_ENV>` → `.env` → valores por defecto (`http://localhost:3000`).
+Cada proyecto funcional lee, de mayor a menor prioridad: variables de entorno → `.env.<TEST_ENV>` → `.env` → valores por defecto (`http://localhost:3000`).
 `TEST_ENV=qa` usa `.env.qa`. Los `.env*` no se versionan (salvo `.env.example`, sin valores secretos).
 
 | Variable | Para qué |
@@ -38,7 +68,7 @@ Cada stack lee, de mayor a menor prioridad: variables de entorno → `.env.<TEST
 | `TEST_ENV` | Elige el archivo `.env.<TEST_ENV>` |
 | `HEADLESS=false` | Ver el navegador |
 
-**Autenticación reutilizable:** cada stack hace login una sola vez por corrida, reutiliza el token en la capa API y la sesión del navegador en la E2E. Los logs ocultan `Authorization`, `Cookie`, `password` y `token`.
+**Autenticación reutilizable:** cada proyecto funcional hace login una sola vez por corrida, reutiliza el token en la capa API y la sesión del navegador en la E2E. Los logs ocultan `Authorization`, `Cookie`, `password` y `token`.
 
 ## Datos de prueba
 
@@ -47,7 +77,7 @@ Builder `newPost()` para armar datos válidos + `PostData` (`create()` como prec
 
 ## Contratos
 
-[contracts/](contracts/) guarda los esquemas JSON (draft-07) compartidos por los 4 stacks. Los tests de API validan cada respuesta con `assertContract("post", body)` (el nombre varía según el lenguaje); si no cumple, el error lista cada violación con su ruta.
+[funcional/contracts/](funcional/contracts/) guarda los esquemas JSON (draft-07) compartidos por los 4 stacks. Los tests de API validan cada respuesta con `assertContract("post", body)` (el nombre varía según el lenguaje); si no cumple, el error lista cada violación con su ruta.
 
 ## Escenarios de ejemplo
 
@@ -64,7 +94,7 @@ Builder `newPost()` para armar datos válidos + `PostData` (`create()` como prec
 | @US2-S03 | E2E | Un usuario que ingresó ve su nombre en el área privada |
 | @US2-S04 | E2E · seguridad | Sin sesión, el área privada redirige al login |
 
-En los stacks de performance y seguridad: `@US1-S08` (perf, en [k6-perf](k6-perf/) y [jmeter-perf](jmeter-perf/)) y `@US2-S05` (escaneo pasivo, en [zap-security](zap-security/)). En las plantillas de componente: `@US1-S06` (crear un post con datos inválidos devuelve 400 y no lo guarda, en [component](component/)).
+En performance y seguridad: `@US1-S08` (perf, en [performance/k6](performance/k6/) y [performance/jmeter](performance/jmeter/)) y `@US2-S05` (escaneo pasivo, en [seguridad/zap](seguridad/zap/)). En las plantillas de componente: `@US1-S06` (crear un post con datos inválidos devuelve 400 y no lo guarda, en [componente](componente/)).
 
 Están definidos en [sdd/examples/001-demo](../sdd/examples/001-demo/qa/strategy.md).
 Para tu proyecto: apuntar `UI_BASE_URL` / `API_BASE_URL` a tu app y reemplazar los ejemplos por tus escenarios.

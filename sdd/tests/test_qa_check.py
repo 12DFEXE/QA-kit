@@ -347,6 +347,16 @@ class ConfigTests(VerifyTests):
     def init(self, stack="python-pytest", folder="qa/python-pytest"):
         return qa_check.init_config(self.root, folder, stack)
 
+    def test_stack_names_and_aliases(self):
+        for name in ("funcional/python-pytest", "python-pytest"):
+            self.assertEqual(qa_check.stack_key(name), "funcional/python-pytest")
+        self.assertEqual(qa_check.stack_key("k6-perf"), "performance/k6")
+        self.assertEqual(qa_check.stack_key("zap-security"), "seguridad/zap")
+        self.assertEqual(qa_check.stack_key("component/node-test"), "componente/node-test")
+        kit = Path(__file__).resolve().parents[2] / "automation"
+        for key in qa_check.STACK_PRESETS:  # cada clave es una carpeta real de automation/
+            self.assertTrue((kit / key).is_dir(), key)
+
     def test_init_writes_stack_paths_and_is_idempotent(self):
         path, changes = self.init()
         self.assertEqual(path, self.root / ".specify" / "qa-config.json")
@@ -359,10 +369,10 @@ class ConfigTests(VerifyTests):
 
     def test_second_stack_is_merged(self):
         self.init()
-        (self.root / "qa" / "zap-security" / "plans").mkdir(parents=True)
-        _, changes = self.init("zap-security", "qa/zap-security")
+        (self.root / "qa" / "zap" / "plans").mkdir(parents=True)
+        _, changes = self.init("seguridad/zap", "qa/zap")
         cfg, _ = qa_check.load_config(self.root / ".specify" / "qa-config.json")
-        self.assertEqual(cfg.tag_folders(), {"dast": ["qa/zap-security/plans"]})
+        self.assertEqual(cfg.tag_folders(), {"dast": ["qa/zap/plans"]})
         self.assertEqual(len(cfg._list(cfg.data["comandos"])), 2)
         self.assertTrue(any(c.startswith("etiquetas.dast") for c in changes))
 

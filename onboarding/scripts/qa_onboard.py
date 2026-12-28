@@ -712,7 +712,7 @@ def compare(previous: dict, repos: list[dict]) -> list[str]:
     return lines or ["Sin cambios."]
 
 
-STACK_DIRS = ("typescript-playwright", "csharp-xunit-playwright", "java-restassured-selenium", "python-pytest")
+STACK_DIRS = ("typescript-playwright", "csharp-xunit-playwright", "java-restassured-selenium", "python-pytest")  # en automation/funcional/
 # plantilla de tests de componente según el framework de la app (van en el repo de la app, junto al código)
 COMPONENT_TEMPLATES = {"Express": "node-test", "NestJS": "node-test", "Fastify": "node-test", "Koa": "node-test",
                        "ASP.NET Core": "dotnet-webapplicationfactory", "Spring Boot": "java-spring-mockmvc",
@@ -768,15 +768,15 @@ def start_commands(repos: list[dict]) -> list[str]:
         elif stack in STACK_DIRS:
             if r["nombre"] not in tr and [t for t in tr if t != r["nombre"]]:
                 lines.append("# si los tests de este repo viven en un repo de tests aparte, usá ese y salteá estas 3 líneas")
-            lines += [f'cp -r "$QA_KIT_HOME/automation/{stack}" "{dest}/qa/{stack}"',
-                      f'cp -r "$QA_KIT_HOME/automation/contracts" "{dest}/qa/contracts"   # los stacks buscan <stack>/../contracts',
+            lines += [f'cp -r "$QA_KIT_HOME/automation/funcional/{stack}" "{dest}/qa/{stack}"',
+                      f'cp -r "$QA_KIT_HOME/automation/funcional/contracts" "{dest}/qa/contracts"   # los stacks buscan <stack>/../contracts',
                       f'cp "{dest}/qa/{stack}/.env.example" "{dest}/qa/{stack}/.env"   # completar QA_USER / QA_PASSWORD; no se commitea',
-                      f'{config} --stack {stack} --dir "qa/{stack}"   # dónde va cada capa: sdd tasks y verify lo leen']
+                      f'{config} --stack funcional/{stack} --dir "qa/{stack}"   # dónde va cada capa: sdd tasks y verify lo leen']
         else:
             lines.append("# stack a definir: el lenguaje del repo no tiene stack propio en el kit; para API sirve cualquiera de los 4")
         component = next((COMPONENT_TEMPLATES[f] for f in target.get("frameworks_app") or [] if f in COMPONENT_TEMPLATES), None)
         if component and not (target.get("tests_por_capa") or {}).get("component"):
-            lines.append(f'# tests de componente ({", ".join(target["frameworks_app"])}): patrón en "$QA_KIT_HOME/automation/component/{component}" '
+            lines.append(f'# tests de componente ({", ".join(target["frameworks_app"])}): patrón en "$QA_KIT_HOME/automation/componente/{component}" '
                          "(van en el repo de la app, junto al código)")
         lines += [f'cd "{dest}" && specify extension add --dev "$QA_KIT_HOME/sdd"   # si el repo usa Spec Kit',
                   f'python "$QA_KIT_HOME/manual/scripts/qa_manual.py" new US1 "<primera historia>" --root "{dest}/qa/manual"',

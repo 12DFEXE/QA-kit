@@ -647,28 +647,40 @@ def review_markdown(spec: Path, issues: list[Issue]) -> str:
 
 CONFIG_FILE = Path(".specify") / "qa-config.json"
 CONFIG_KEYS = {"carpetas", "etiquetas", "guias", "resultados", "comandos", "manual"}
-# Rutas dentro de cada plantilla de automation/ (relativas a la carpeta donde se copió).
+# Rutas dentro de cada plantilla de automation/ (relativas a la carpeta donde se copió). La clave es su carpeta en automation/.
 STACK_PRESETS: dict[str, dict] = {
-    "typescript-playwright": {"carpetas": {"api": "tests/api", "e2e": "tests/e2e"}, "resultados": ["reports/junit.xml"],
+    "funcional/typescript-playwright": {"carpetas": {"api": "tests/api", "e2e": "tests/e2e"}, "resultados": ["reports/junit.xml"],
                               "comandos": ["npx playwright test"]},
-    "csharp-xunit-playwright": {"carpetas": {"api": "QaKit.Tests/Tests/Api", "e2e": "QaKit.Tests/Tests/E2E"},
+    "funcional/csharp-xunit-playwright": {"carpetas": {"api": "QaKit.Tests/Tests/Api", "e2e": "QaKit.Tests/Tests/E2E"},
                                 "resultados": ["reports/results.trx"],
                                 "comandos": ['dotnet test QaKit.Tests --logger "trx;LogFileName=results.trx" --results-directory reports']},
-    "java-restassured-selenium": {"carpetas": {"api": "src/test/java/qakit/tests/api", "e2e": "src/test/java/qakit/tests/e2e"},
+    "funcional/java-restassured-selenium": {"carpetas": {"api": "src/test/java/qakit/tests/api", "e2e": "src/test/java/qakit/tests/e2e"},
                                   "resultados": ["target/surefire-reports/TEST-*.xml"], "comandos": ["./mvnw test"]},
-    "python-pytest": {"carpetas": {"api": "tests/api", "e2e": "tests/e2e"}, "resultados": ["reports/junit.xml"],
+    "funcional/python-pytest": {"carpetas": {"api": "tests/api", "e2e": "tests/e2e"}, "resultados": ["reports/junit.xml"],
                       "comandos": ["uv run pytest"]},
-    "k6-perf": {"carpetas": {"perf": "tests/perf"}, "resultados": ["reports/junit-*.xml"],
+    "performance/k6": {"carpetas": {"perf": "tests/perf"}, "resultados": ["reports/junit-*.xml"],
                 "comandos": ['mkdir -p reports && for f in tests/perf/*.js; do k6 run "$f"; done']},
-    "jmeter-perf": {"carpetas": {"perf": "plans"}, "resultados": ["reports/junit-*.xml"], "comandos": ["python run.py"]},
-    "zap-security": {"etiquetas": {"dast": "plans"}, "resultados": ["reports/junit-*.xml"], "comandos": ["python run.py"]},
-    "component/node-test": {"carpetas": {"component": "test"}, "resultados": ["reports/junit.xml"], "comandos": ["npm test"]},
-    "component/dotnet-webapplicationfactory": {"carpetas": {"component": "PostsService.Tests"}, "resultados": ["reports/results.trx"],
+    "performance/jmeter": {"carpetas": {"perf": "plans"}, "resultados": ["reports/junit-*.xml"], "comandos": ["python run.py"]},
+    "seguridad/zap": {"etiquetas": {"dast": "plans"}, "resultados": ["reports/junit-*.xml"], "comandos": ["python run.py"]},
+    "componente/node-test": {"carpetas": {"component": "test"}, "resultados": ["reports/junit.xml"], "comandos": ["npm test"]},
+    "componente/dotnet-webapplicationfactory": {"carpetas": {"component": "PostsService.Tests"}, "resultados": ["reports/results.trx"],
                                                "comandos": ['dotnet test PostsService.Tests --logger "trx;LogFileName=results.trx" --results-directory reports']},
-    "component/java-spring-mockmvc": {"carpetas": {"component": "src/test/java"}, "resultados": ["target/surefire-reports/TEST-*.xml"],
+    "componente/java-spring-mockmvc": {"carpetas": {"component": "src/test/java"}, "resultados": ["target/surefire-reports/TEST-*.xml"],
                                       "comandos": ["./mvnw test"]},
-    "component/python-fastapi": {"carpetas": {"component": "tests"}, "resultados": ["reports/junit.xml"], "comandos": ["uv run pytest"]},
+    "componente/python-fastapi": {"carpetas": {"component": "tests"}, "resultados": ["reports/junit.xml"], "comandos": ["uv run pytest"]},
 }
+# También se acepta el nombre de la carpeta solo (python-pytest, k6, zap…) y los nombres anteriores a la reorganización.
+STACK_ALIASES: dict[str, str] = {
+    **{key.split("/", 1)[1]: key for key in STACK_PRESETS},
+    "k6-perf": "performance/k6", "jmeter-perf": "performance/jmeter", "zap-security": "seguridad/zap",
+    **{f"component/{key.split('/', 1)[1]}": key for key in STACK_PRESETS if key.startswith("componente/")},
+}
+
+
+def stack_key(name: str) -> str:
+    """'python-pytest', 'funcional/python-pytest' o 'k6-perf' -> la clave de STACK_PRESETS."""
+    name = name.strip().strip("/").replace("\\", "/")
+    return name if name in STACK_PRESETS else STACK_ALIASES.get(name, name)
 
 
 @dataclass
@@ -784,7 +796,7 @@ def init_config(root: Path, stack_dir: str, stack: str | None) -> tuple[Path, li
                   "manual: carpeta de manual/ con la ejecución manual."}
     base = stack_dir.rstrip("/").replace("\\", "/")
     if stack:
-        preset = STACK_PRESETS[stack]
+        preset = STACK_PRESETS[stack_key(stack)]
     else:  # proyecto de tests existente: rutas a completar
         preset = {"carpetas": {"api": "<carpeta de los tests de API>", "e2e": "<carpeta de los tests E2E>"},
                   "resultados": ["<reporte JUnit XML o TRX>"], "comandos": ["<comando que corre la suite>"]}
@@ -1153,7 +1165,8 @@ def main(argv: list[str] | None = None) -> int:
     pc = sub.add_parser("config", help="crea o valida .specify/qa-config.json (dónde van los tests de cada capa y sus resultados)")
     pc.add_argument("--root", type=Path, default=Path("."), help="raíz del proyecto (la carpeta que tiene o va a tener .specify/)")
     pc.add_argument("--init", action="store_true", help="crear o completar la configuración con las rutas de un stack")
-    pc.add_argument("--stack", choices=sorted(STACK_PRESETS), help="plantilla de automation/ copiada en --dir (sin --stack: proyecto de tests existente)")
+    pc.add_argument("--stack", type=stack_key, choices=sorted(STACK_PRESETS), metavar="STACK",
+                    help="plantilla de automation/ copiada en --dir, por su carpeta (funcional/python-pytest, performance/k6, seguridad/zap, componente/node-test…) o solo su nombre (python-pytest, k6…); sin --stack: proyecto de tests existente")
     pc.add_argument("--dir", help="carpeta del stack o del proyecto de tests, relativa a --root")
     pc.add_argument("--qa-dir", type=Path, help="carpeta qa/ de una feature: avisa si alguna de sus capas no tiene carpeta (W040)")
 
