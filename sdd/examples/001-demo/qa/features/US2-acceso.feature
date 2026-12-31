@@ -30,3 +30,12 @@ Característica: US2 · Acceso con usuario y clave
     Dado que la aplicación está desplegada
     Cuando corro un escaneo pasivo de sus páginas y su API
     Entonces no hay alertas de riesgo Alto
+
+  @US2-S06 @api @FR-016 @FR-015
+  Escenario: Ingresar sin usuario o sin clave devuelve 400 con el formato de error
+    Cuando ingreso por la API sin clave
+    Entonces la respuesta es 400
+    Y el cuerpo cumple el contrato "error"
+    Cuando ingreso por la API sin usuario
+    Entonces la respuesta es 400
+    Y el cuerpo cumple el contrato "error"

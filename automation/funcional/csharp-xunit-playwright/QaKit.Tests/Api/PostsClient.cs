@@ -24,6 +24,8 @@ public sealed class PostsClient : IDisposable
         if (token is not null) _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
 
+    public Task<HttpResponseMessage> ListAsync() => _http.GetAsync("/api/posts");
+
     public Task<HttpResponseMessage> GetAsync(int id) => _http.GetAsync($"/api/posts/{id}");
 
     public Task<HttpResponseMessage> CreateAsync(NewPost post) => _http.PostAsJsonAsync("/api/posts", post);

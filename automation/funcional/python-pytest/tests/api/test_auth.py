@@ -6,6 +6,7 @@ import pytest
 
 from qakit import config
 from qakit.api.auth_client import AuthClient
+from qakit.contracts import assert_contract
 
 pytestmark = pytest.mark.api
 
@@ -25,3 +26,14 @@ def test_ingresar_con_clave_incorrecta_devuelve_401(auth_client: AuthClient) -> 
     response = auth_client.login(config.credentials().username, "clave-incorrecta")
 
     assert response.status_code == 401
+
+
+@pytest.mark.scenario("US2-S06")
+def test_ingresar_sin_usuario_o_sin_clave_devuelve_400(auth_client: AuthClient) -> None:
+    username = config.credentials().username
+
+    for user, password in ((username, ""), ("", "una-clave")):
+        response = auth_client.login(user, password)
+
+        assert response.status_code == 400
+        assert_contract("error", response.json())

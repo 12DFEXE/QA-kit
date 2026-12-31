@@ -28,6 +28,19 @@ Como usuario registrado quiero ingresar con mi usuario y clave para usar las fun
 2. **Dado** una clave incorrecta, **cuando** intento ingresar, **entonces** se rechaza el acceso.
 3. **Dado** que ingresé, **cuando** abro el área privada, **entonces** veo mi nombre de usuario.
 4. **Dado** que no ingresé, **cuando** abro el área privada, **entonces** se me redirige al login.
+5. **Dado** que falta el usuario o la clave, **cuando** intento ingresar por la API, **entonces** se rechaza el pedido con un mensaje de error.
+
+### User Story 3 - Gestionar posts por API (Prioridad: P2)
+
+Como integrador de la API quiero listar, consultar y borrar posts, y recibir errores claros, para mantener el contenido sin pasar por la UI.
+
+**Escenarios de aceptación**
+
+1. **Dado** un ID que no existe, **cuando** consulto ese post, **entonces** recibo un 404 con el formato de error de la API.
+2. **Dado** un post creado, **cuando** listo los posts, **entonces** la lista lo incluye y cada post cumple el contrato.
+3. **Dado** un post existente y un token válido, **cuando** lo borro, **entonces** se borra y ya no se puede consultar.
+4. **Dado** un post existente, **cuando** intento borrarlo sin token, **entonces** se rechaza y el post sigue existiendo.
+5. **Dado** un ID que no existe, **cuando** intento borrarlo, **entonces** recibo un 404 con el formato de error.
 
 ## Requisitos
 
@@ -42,3 +55,8 @@ Como usuario registrado quiero ingresar con mi usuario y clave para usar las fun
 - **FR-009**: La aplicación NO DEBE presentar alertas de riesgo Alto en un escaneo pasivo de seguridad (DAST) de sus páginas y su API.
 - **FR-010**: Crear un post con datos inválidos (`userId` no entero positivo, `title` vacío) DEBE responder 400 con el detalle de cada campo inválido, sin guardar el post.
 - **FR-011**: La página de elementos DEBE poder usarse desde el navegador de un celular Android (Chrome), con el mismo comportamiento que en la computadora.
+- **FR-012**: Consultar o borrar un post que no existe DEBE responder 404.
+- **FR-013**: El listado de posts DEBE devolver todos los posts, cada uno con el contrato de FR-001.
+- **FR-014**: Borrar un post DEBE requerir un token válido (sin token, 401 y el post no se borra) y responder 204; después el post ya no existe.
+- **FR-015**: Toda respuesta de error de la API (4xx) DEBE tener el formato `{ "error": <mensaje> }`, con `details` opcional por campo.
+- **FR-016**: Ingresar sin usuario o sin clave DEBE responder 400.

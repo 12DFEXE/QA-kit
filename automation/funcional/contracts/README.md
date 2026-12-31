@@ -5,8 +5,9 @@ Esquemas JSON (draft-07) compartidos por los 4 stacks: un mismo archivo define q
 | Archivo | Contrato |
 |---|---|
 | `post.schema.json` | Un post de `/api/posts` (sin campos extra) |
+| `error.schema.json` | Toda respuesta de error (4xx): `error` y, si aplica, `details` por campo |
 
-**Uso:** en los tests de API, después de verificar el status, se valida el cuerpo contra su contrato (`post`). Si no cumple, el error lista cada violación con su ruta (p. ej. `/title: must NOT have fewer than 1 characters`).
+**Uso:** en los tests de API, después de verificar el status, se valida el cuerpo contra su contrato (`post`, o `error` en las respuestas 4xx). Si no cumple, el error lista cada violación con su ruta (p. ej. `/title: must NOT have fewer than 1 characters`).
 
 **Ubicación:** los stacks buscan los esquemas en `automation/funcional/contracts/`. Si copiás un stack a otro repo, copiá también esta carpeta o definí `CONTRACTS_DIR` con su ruta.
 

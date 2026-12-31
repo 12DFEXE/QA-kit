@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Error",
+  "description": "Contrato de toda respuesta de error de la API (4xx): un mensaje y, si aplica, el detalle por campo.",
+  "type": "object",
+  "required": ["error"],
+  "additionalProperties": false,
+  "properties": {
+    "error": { "type": "string", "minLength": 1 },
+    "details": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  }
+}

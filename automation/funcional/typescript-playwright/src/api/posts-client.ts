@@ -23,6 +23,10 @@ export class PostsClient {
     return this.token ? { Authorization: `Bearer ${this.token}` } : {};
   }
 
+  list(): Promise<APIResponse> {
+    return this.request.get('/api/posts', { headers: this.headers });
+  }
+
   get(id: number): Promise<APIResponse> {
     return this.request.get(`/api/posts/${id}`, { headers: this.headers });
   }

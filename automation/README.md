@@ -95,6 +95,12 @@ Builder `newPost()` para armar datos válidos + `PostData` (`create()` como prec
 | @US2-S02 | API | Login con clave incorrecta devuelve 401 |
 | @US2-S03 | E2E | Un usuario que ingresó ve su nombre en el área privada |
 | @US2-S04 | E2E · seguridad | Sin sesión, el área privada redirige al login |
+| @US2-S06 | API | Login sin usuario o sin clave devuelve 400 con el formato de error |
+| @US3-S01 | API | Consultar un post que no existe devuelve 404 con el formato de error |
+| @US3-S02 | API | Listar los posts incluye el creado y cada uno cumple el contrato |
+| @US3-S03 | API | Borrar un post devuelve 204 y después ya no existe |
+| @US3-S04 | API · seguridad | Borrar un post sin token devuelve 401 y el post sigue existiendo |
+| @US3-S05 | API | Borrar un post que no existe devuelve 404 |
 | @US1-S10 | E2E · mobile | Agregar y borrar un elemento desde Chrome de un celular Android (solo en [funcional/mobile-appium](funcional/mobile-appium/)) |
 
 En performance y seguridad: `@US1-S08` (perf, en [performance/k6](performance/k6/) y [performance/jmeter](performance/jmeter/)) y `@US2-S05` (escaneo pasivo, en [seguridad/zap](seguridad/zap/)). En las plantillas de componente: `@US1-S06` (crear un post con datos inválidos devuelve 400 y no lo guarda, en [componente](componente/)).

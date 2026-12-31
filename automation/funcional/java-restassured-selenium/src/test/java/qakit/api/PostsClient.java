@@ -28,12 +28,12 @@ public final class PostsClient {
         this.token = token;
     }
 
-    /** Cliente SIN token, para probar los 401. */
     /** Cliente con un token que el servidor no emitió, para probar el rechazo. */
     public static PostsClient withToken(String token) {
         return new PostsClient(token);
     }
 
+    /** Cliente SIN token, para probar los 401. */
     public static PostsClient anonymous() {
         return new PostsClient(null);
     }
@@ -42,6 +42,10 @@ public final class PostsClient {
         RequestSpecification spec = given().filter(new RedactingLogFilter())
                 .baseUri(TestEnv.apiBaseUrl()).contentType(ContentType.JSON);
         return token == null ? spec : spec.auth().oauth2(token);
+    }
+
+    public Response list() {
+        return spec().get("/api/posts");
     }
 
     public Response get(int id) {

@@ -25,6 +25,9 @@ class PostsClient:
         if token:
             self._session.headers["Authorization"] = f"Bearer {token}"
 
+    def list(self) -> requests.Response:
+        return self._session.get(f"{self._base_url}/api/posts", timeout=self._timeout)
+
     def get(self, post_id: int) -> requests.Response:
         return self._session.get(f"{self._base_url}/api/posts/{post_id}", timeout=self._timeout)
 
