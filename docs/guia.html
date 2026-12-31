@@ -199,6 +199,20 @@ footer code{background:#16306b;color:#fff}
           <li><b>Contrato:</b> los tests de API validan cada respuesta contra el esquema de <code>funcional/contracts/</code>: <code>post</code> para los posts y <code>error</code> para toda respuesta 4xx (<code>{"error": …}</code> con <code>details</code> opcional). Así, un cambio de formato falla aunque la integración funcione.</li>
         </ul></div>
     </div>
+    <h3>Equivalencia con ISTQB</h3>
+    <p class="lead">Las capas del kit responden a <b>dónde se escribe y se corre</b> cada test. ISTQB clasifica con otro criterio, así que algunos nombres no coinciden. En el día a día se usan las capas del kit; esta tabla sirve para hablar con alguien que usa los términos de ISTQB.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>En el kit</th><th>En ISTQB</th><th>Para tener en cuenta</th></tr></thead><tbody>
+      <tr><td data-l="En el kit"><code>unit</code></td><td data-l="En ISTQB">Prueba de componente (también unitaria o de módulo)</td><td data-l="Para tener en cuenta">ISTQB le dice «componente» a lo que el kit llama <code>unit</code>.</td></tr>
+      <tr><td data-l="En el kit"><code>component</code></td><td data-l="En ISTQB">Prueba de componente, de un servicio entero con sus dependencias simuladas</td><td data-l="Para tener en cuenta">Es el único nombre que confunde. Con alguien de ISTQB, decí «prueba de componente de servicio».</td></tr>
+      <tr><td data-l="En el kit"><code>api</code> (<code>@integracion</code>)</td><td data-l="En ISTQB">Prueba de integración (de componentes o de sistemas)</td><td data-l="Para tener en cuenta">De sistemas cuando cruza a sistemas externos.</td></tr>
+      <tr><td data-l="En el kit"><code>e2e</code></td><td data-l="En ISTQB">Prueba de sistema</td><td data-l="Para tener en cuenta">También de integración de sistemas si recorre varios.</td></tr>
+      <tr><td data-l="En el kit"><code>perf</code></td><td data-l="En ISTQB">Prueba no funcional de rendimiento</td><td data-l="Para tener en cuenta">En ISTQB es un tipo de prueba, no un nivel.</td></tr>
+      <tr><td data-l="En el kit"><code>@seguridad</code>, <code>@dast</code></td><td data-l="En ISTQB">Prueba no funcional de seguridad</td><td data-l="Para tener en cuenta">También en el kit es un tipo (etiqueta), no una capa.</td></tr>
+      <tr><td data-l="En el kit"><code>@regresion</code></td><td data-l="En ISTQB">Prueba de regresión</td><td data-l="Para tener en cuenta">Prueba relacionada con cambios.</td></tr>
+      <tr><td data-l="En el kit">Re-test de un bug en <code>manual/</code></td><td data-l="En ISTQB">Prueba de confirmación</td><td data-l="Para tener en cuenta">Prueba relacionada con cambios.</td></tr>
+      <tr><td data-l="En el kit">UAT en <code>manual/</code></td><td data-l="En ISTQB">Prueba de aceptación</td><td data-l="Para tener en cuenta">Solo como registro manual; no tiene plantilla automatizada.</td></tr>
+      <tr><td data-l="En el kit">Exploratoria en <code>manual/</code></td><td data-l="En ISTQB">Técnica basada en la experiencia</td><td data-l="Para tener en cuenta">No es un nivel: se usa en cualquiera.</td></tr>
+    </tbody></table></div>
     <p class="note">Lo que el kit todavía no cubre con plantilla propia: accesibilidad, componentes de front-end, testing visual, mobile en iOS y contratos entre servicios (Pact).</p>
   </div>
 </section>

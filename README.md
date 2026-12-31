@@ -62,6 +62,23 @@ Si el equipo le dice "integración" a esta capa, se puede escribir `@integracion
 
 **Seguridad** tampoco es una capa, es un tipo: el escenario va en su capa y lleva la etiqueta `@seguridad`. Los casos funcionales (sin sesión, token inválido, datos de otro usuario) van en `api` o `e2e`, en el stack del equipo; el escaneo pasivo de la aplicación desplegada (DAST) lo hace [automation/seguridad/zap](automation/seguridad/zap/) y lleva además `@dast`. `sdd review` pregunta por los casos de seguridad que la spec no define, `lint` avisa si hay riesgo Alto de seguridad sin escenarios `@seguridad` (W022), `report` los cuenta aparte y `onboarding` avisa si el CI de un repo no corre ningún análisis de seguridad.
 
+### Equivalencia con ISTQB
+
+Las capas responden a dónde se escribe y se corre cada test; ISTQB clasifica con otro criterio. En el día a día se usan las capas del kit; esta tabla sirve para hablar con alguien que usa los términos de ISTQB.
+
+| En el kit | En ISTQB | Para tener en cuenta |
+|---|---|---|
+| `unit` | Prueba de componente (también unitaria o de módulo) | ISTQB le dice «componente» a lo que el kit llama `unit` |
+| `component` | Prueba de componente, de un servicio entero con sus dependencias simuladas | Es el único nombre que confunde: con alguien de ISTQB, decí «prueba de componente de servicio» |
+| `api` (`@integracion`) | Prueba de integración (de componentes o de sistemas) | De sistemas cuando cruza a sistemas externos |
+| `e2e` | Prueba de sistema | También de integración de sistemas si recorre varios |
+| `perf` | Prueba no funcional de rendimiento | En ISTQB es un tipo de prueba, no un nivel |
+| `@seguridad`, `@dast` | Prueba no funcional de seguridad | También en el kit es un tipo (etiqueta), no una capa |
+| `@regresion` | Prueba de regresión | Prueba relacionada con cambios |
+| Re-test de un bug en `manual/` | Prueba de confirmación | Prueba relacionada con cambios |
+| UAT en `manual/` | Prueba de aceptación | Solo como registro manual; no tiene plantilla automatizada |
+| Exploratoria en `manual/` | Técnica basada en la experiencia | No es un nivel: se usa en cualquiera |
+
 ## Regla clave
 
 Cada escenario tiene un **ID único** con el formato `@US<n>-S<nn>` (por ejemplo `@US12-S03`)
