@@ -148,6 +148,29 @@ jobs:
           --tests automation/funcional/python-pytest/tests
           --results automation/funcional/python-pytest/reports/junit.xml
 
+  postman-newman:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: automation/funcional/postman-newman
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/demo-app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: automation/funcional/postman-newman/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Verificar escenarios (sdd)
+        if: always()
+        working-directory: .
+        run: >
+          python3 sdd/scripts/qa_check.py verify --qa-dir "$QA_DIR" --strict --capas api
+          --tests automation/funcional/postman-newman/collection
+          --results automation/funcional/postman-newman/reports/junit.xml
+
   k6-perf:
     runs-on: ubuntu-latest
     defaults:

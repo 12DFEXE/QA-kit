@@ -385,3 +385,80 @@ class HtmlTests(Base):
         self.assertIn('<a href="https://x.test">b</a>', h)
         self.assertIn("<td>1</td>", h)
         self.assertNotIn("oculto", h)
+
+
+class ApiRequestTests(Base):
+    """07-api.http (REST Client) y colecciones de Postman en la carpeta de la historia."""
+
+    def setUp(self):
+        super().setUp()
+        self.http = self.story / qa_manual.API_HTTP
+
+    def collection(self, items, **extra):
+        import json
+        data = {"info": {"name": "x", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"}, "item": items, **extra}
+        (self.story / "07-api.postman_collection.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def test_new_writes_one_request_per_api_case_from_features(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            story = qa_manual.cmd_new("US3", "Gestión", Path(tmp), SDD_EXAMPLE, False)
+            text = (story / qa_manual.API_HTTP).read_text(encoding="utf-8")
+            titles = [l for l in text.splitlines() if l.startswith("### US")]
+            self.assertEqual([t.split()[1] for t in titles], ["US3-S01", "US3-S02", "US3-S03", "US3-S04", "US3-S05"])
+            self.assertIn("{{$dotenv QA_PASSWORD}}", text)
+            self.assertTrue((story / ".env.example").exists())
+            self.assertEqual(codes(qa_manual.cmd_check(story)), [])
+
+    def test_new_skips_requests_when_there_are_no_api_cases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            story = qa_manual.cmd_new("US9", "Sin API", Path(tmp), SDD_EXAMPLE, False)
+            self.assertFalse((story / qa_manual.API_HTTP).exists())
+
+    def test_http_request_for_an_unknown_case_is_an_error(self):
+        self.http.write_text("### US1-S01 uno\nGET {{baseUrl}}/a\n\n### US1-S07 no existe\nGET {{baseUrl}}/b\n", encoding="utf-8")
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), ["M070"])
+
+    def test_http_with_env_references_is_fine_but_literals_are_not(self):
+        ok = '### US1-S01 uno\nPOST {{baseUrl}}/login\n\n{"password": "{{$dotenv QA_PASSWORD}}"}\nAuthorization: Bearer {{login.response.body.token}}\n'
+        self.http.write_text(ok, encoding="utf-8")
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), [])
+        literal = "Sup3r" + "Secreto9"
+        self.http.write_text(ok + '{"password": "' + literal + '"}\n', encoding="utf-8")
+        issues = qa_manual.cmd_check(self.story)
+        self.assertEqual(codes(issues), ["M030"])
+        self.assertNotIn(literal, " ".join(i.message + i.where for i in issues))
+
+    def test_postman_collection_ids_are_checked_in_folders(self):
+        self.collection([{"name": "US1 · carpeta", "item": [{"name": "US1-S01 uno", "request": {}}, {"name": "US1-S09 otro", "request": {}}]}])
+        issues = qa_manual.cmd_check(self.story)
+        self.assertEqual(codes(issues), ["M070"])
+        self.assertIn("US1-S09", issues[0].message)
+
+    def test_postman_literal_secrets_in_body_auth_and_variables(self):
+        literal = "Sup3r" + "Secreto9"
+        body = '{\n  "username": "{{qaUser}}",\n  "password": "' + literal + '"\n}'
+        self.collection(
+            [{"name": "US1-S01 uno", "request": {"body": {"mode": "raw", "raw": body},
+                                                  "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "abc" + "1234567890xyz"}]}}}],
+            variable=[{"key": "qaPassword", "value": literal}, {"key": "token", "value": ""}, {"key": "baseUrl", "value": "http://localhost"}],
+        )
+        issues = qa_manual.cmd_check(self.story)
+        self.assertEqual(codes(issues), ["M030", "M030", "M030"])
+        self.assertNotIn(literal, " ".join(i.message + i.where for i in issues))
+
+    def test_postman_with_variables_only_is_fine(self):
+        self.collection([{"name": "US1-S01 uno", "request": {
+            "body": {"mode": "raw", "raw": '{"password": "{{qaPassword}}"}'},
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{token}}"}]}}}])
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), [])
+
+    def test_postman_environment_and_broken_collection(self):
+        (self.story / "qa.postman_environment.json").write_text('{"values": []}', encoding="utf-8")
+        (self.story / "roto.postman_collection.json").write_text("{no es json", encoding="utf-8")
+        self.assertEqual(codes(qa_manual.cmd_check(self.story)), ["M071", "M072"])
+
+    def test_kit_example_requests_match_its_cases(self):
+        example = KIT / "manual" / "examples" / "US1-demo-de-posts-y-elementos"
+        ids = [sid for sid, _ in qa_manual.api_request_ids(example)]
+        self.assertEqual(ids, ["US1-S01", "US1-S02", "US1-S05", "US1-S09"])
+        self.assertFalse([i for i in qa_manual.cmd_check(example) if i.code in ("M030", "M070")])

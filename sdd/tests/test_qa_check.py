@@ -648,3 +648,25 @@ class LayerAliasTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PostmanCollectionTests(unittest.TestCase):
+    """verify encuentra los IDs en los nombres de los pedidos de una colección de Postman."""
+
+    def test_scan_finds_ids_in_postman_collections_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "api.postman_collection.json").write_text(
+                '{"item": [{"name": "US3-S01 consultar inexistente", "request": {}}]}', encoding="utf-8")
+            (root / "otro.json").write_text('{"nota": "US9-S99 no es una colección"}', encoding="utf-8")
+            found = qa_check.scan_tests([root])
+            self.assertEqual(sorted(found), ["US3-S01"])
+
+    def test_kit_collection_covers_every_api_scenario_of_the_example(self):
+        kit = Path(__file__).resolve().parents[2]
+        found = qa_check.scan_tests([kit / "automation" / "funcional" / "postman-newman" / "collection"])
+        strategy = kit / "sdd" / "examples" / "001-demo" / "qa" / "strategy.md"
+        api = {m.group(0) for line in strategy.read_text(encoding="utf-8").splitlines()
+               if "| api |" in line and (m := qa_check.ID_IN_TEXT.search(line))}
+        self.assertEqual(set(found), api)
+        self.assertEqual(qa_check.STACK_PRESETS["funcional/postman-newman"]["carpetas"], {"api": "collection"})

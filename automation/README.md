@@ -14,7 +14,8 @@ automation/
 │   ├── java-restassured-selenium/ tests/api/ y tests/e2e/
 │   ├── python-pytest/             tests/api/ y tests/e2e/
 │   ├── mobile-appium/             tests/e2e/ en el celular (@mobile)
-│   └── contracts/                 esquemas JSON que comparten los 4
+│   ├── postman-newman/            los tests de API como colección de Postman, corrida con Newman
+│   └── contracts/                 esquemas JSON que comparten todos
 ├── componente/     un servicio probado solo, con sus dependencias simuladas (va en el repo de la app)
 │   └── node-test/, dotnet-webapplicationfactory/, java-spring-mockmvc/, python-fastapi/
 ├── performance/    tiempos y errores bajo carga, con umbral numérico
@@ -43,6 +44,7 @@ En cada proyecto funcional, API y E2E están separadas en dos carpetas pero comp
 | [funcional/java-restassured-selenium/](funcional/java-restassured-selenium/) | `./mvnw test` | `-Dgroups=api` | `-Dgroups=US1-S03` |
 | [funcional/python-pytest/](funcional/python-pytest/) | `uv run pytest` | `-m api` | `--scenario US1-S03` |
 | [funcional/mobile-appium/](funcional/mobile-appium/) (E2E en Android, `@mobile`) | `bash ci/run-android.sh` | — (todo es `e2e`) | `uv run pytest --scenario US1-S10` |
+| [funcional/postman-newman/](funcional/postman-newman/) (API en Postman) | `npm test` | — (todo es `api`) | `node run.js "US3 · Gestión de posts por API"` (una carpeta) |
 | [componente/](componente/) (capa `component`) | según la plantilla: `npm test`, `dotnet test`, `./mvnw test`, `uv run pytest` | — (todo es `component`) | — |
 | [performance/k6/](performance/k6/) (capa `perf`) | `for f in tests/perf/*.js; do k6 run "$f"; done` | — (todo es `perf`) | `k6 run tests/perf/US1-S08_consulta_post.js` |
 | [performance/jmeter/](performance/jmeter/) (capa `perf`) | `python run.py` | — (todo es `perf`) | `python run.py plans/US1-S08_consulta_post.jmx` |

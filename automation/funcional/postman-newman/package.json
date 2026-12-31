@@ -1,0 +1,11 @@
+{
+  "name": "qa-kit-postman-newman",
+  "private": true,
+  "description": "Escenarios de API como colección de Postman, ejecutada con Newman (reporte JUnit para sdd verify).",
+  "scripts": {
+    "test": "node run.js"
+  },
+  "devDependencies": {
+    "newman": "6.2.3"
+  }
+}

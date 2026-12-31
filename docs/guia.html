@@ -343,6 +343,7 @@ python $QA_KIT_HOME/sdd/scripts/qa_check.py trace  --qa-dir specs/001-x/qa --spe
 funcional/      API y E2E, un proyecto por lenguaje (tests/api y tests/e2e separados adentro)
   typescript-playwright/  csharp-xunit-playwright/  java-restassured-selenium/  python-pytest/
   mobile-appium/          E2E en un celular Android (@mobile)
+  postman-newman/         los tests de API como colección de Postman (Newman)
   contracts/              esquemas JSON que comparten los 4
 componente/     un servicio probado solo (va en el repo de la app)
   node-test/  dotnet-webapplicationfactory/  java-spring-mockmvc/  python-fastapi/
@@ -535,6 +536,7 @@ const stacks = [
   ['funcional/java-restassured-selenium', 'JUnit + REST Assured + Selenium', './mvnw test', '-Dgroups=api', '-Dgroups=US1-S03'],
   ['funcional/python-pytest', 'pytest + Playwright', 'uv run pytest', '-m api', '--scenario US1-S03'],
   ['funcional/mobile-appium (E2E @mobile)', 'pytest + Appium (Android)', 'bash ci/run-android.sh', '— (todo es e2e)', 'uv run pytest --scenario US1-S10'],
+  ['funcional/postman-newman (API en Postman)', 'colección de Postman + Newman', 'npm test', '— (todo es api)', 'node run.js "US3 · Gestión de posts por API"'],
   ['performance/k6 (capa perf)', 'k6, para cualquier lenguaje', 'for f in tests/perf/*.js; do k6 run "$f"; done', '— (todo es perf)', 'k6 run tests/perf/US1-S08_consulta_post.js'],
   ['performance/jmeter (capa perf)', 'JMeter + conversor a JUnit', 'python run.py', '— (todo es perf)', 'python run.py plans/US1-S08_consulta_post.jmx'],
   ['componente/ (capa component)', 'node:test, WebApplicationFactory, MockMvc, TestClient', 'npm test · dotnet test · ./mvnw test · uv run pytest', '— (todo es component)', 'van en el repo de la app'],
@@ -549,7 +551,8 @@ const parts = [
   ['03-ejecucion.md', 'Una fila por ejecución con ciclo, versión, quién, evidencia y bug. Cuenta la última.'],
   ['04-bugs.md', 'Índice de bugs con severidad y estado, ligados al escenario.'],
   ['05-reporte.md', 'Métricas calculadas por el script; resumen y veredicto final escritos por QA.'],
-  ['06-exploratoria.md', 'Sesiones con objetivo y tiempo; cada hallazgo termina en un bug, un escenario nuevo o una pregunta.']
+  ['06-exploratoria.md', 'Sesiones con objetivo y tiempo; cada hallazgo termina en un bug, un escenario nuevo o una pregunta.'],
+  ['07-api.http', 'Opcional: pedidos de API para probar a mano con REST Client en VS Code, uno por caso con su ID; las claves salen del .env. O una colección exportada de Postman.']
 ];
 document.getElementById('parts').innerHTML = parts.map(p => `<div class="card"><h3><code>${esc(p[0])}</code></h3><p style="margin:0">${esc(p[1])}</p></div>`).join('');
 

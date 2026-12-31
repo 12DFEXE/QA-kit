@@ -1,0 +1,732 @@
+{
+  "info": {
+    "_postman_id": "6f1d2c3a-0000-4000-8000-00000000a11e",
+    "name": "qa-kit · API de la demo-app",
+    "description": "Escenarios de API del ejemplo de sdd (US1, US2, US3). Cada pedido lleva el ID del escenario al principio del nombre y sus validaciones en Tests. Las credenciales y la URL llegan como variables: nunca se escriben en la colección.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Login UNA vez por corrida: el token queda en una variable de la colección y no se escribe en ningún archivo.",
+          "if (!pm.collectionVariables.get('token')) {",
+          "  pm.sendRequest({",
+          "    url: pm.variables.get('baseUrl') + '/api/auth/login',",
+          "    method: 'POST',",
+          "    header: { 'Content-Type': 'application/json' },",
+          "    body: { mode: 'raw', raw: JSON.stringify({ username: pm.variables.get('qaUser'), password: pm.variables.get('qaPassword') }) },",
+          "  }, (err, res) => {",
+          "    if (err || res.code !== 200) throw new Error('No se pudo iniciar sesión: ' + (err || res.code));",
+          "    pm.collectionVariables.set('token', res.json().token);",
+          "  });",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Ayudante de contratos, disponible en los Tests de cada pedido.",
+          "// Los esquemas llegan como variables (schema_post, schema_error) desde automation/funcional/contracts.",
+          "qa = {",
+          "  assertContract(name, data) {",
+          "    const Ajv = require('ajv');",
+          "    const validate = new Ajv({ allErrors: true }).compile(JSON.parse(pm.variables.get('schema_' + name)));",
+          "    if (!validate(data)) throw new Error('no cumple el contrato \"' + name + '\": ' + validate.errors.map((e) => (e.dataPath || e.instancePath || '/') + ' ' + e.message).join('; '));",
+          "  },",
+          "};"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "tokenInvalido",
+      "value": "token-invalido-qa-kit"
+    }
+  ],
+  "item": [
+    {
+      "name": "US1 · API de posts",
+      "item": [
+        {
+          "name": "US1-S01 obtener un post existente devuelve el recurso completo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts/{{postId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "posts",
+                "{{postId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Precondición: un post propio, con datos únicos, creado por API (se borra al final del test).",
+                  "const suffix = Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 8);",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.get('baseUrl') + '/api/posts',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pm.collectionVariables.get('token') },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ userId: 1, title: 'qa-kit ' + suffix, body: 'post de prueba del kit' }) },",
+                  "}, (err, res) => {",
+                  "  if (err || res.code !== 201) throw new Error('precondición: no se pudo crear el post de prueba (' + (err || res.code) + ')');",
+                  "  pm.variables.set('postId', res.json().id);",
+                  "  pm.variables.set('postJson', JSON.stringify(res.json()));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('US1-S01 responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('US1-S01 cumple el contrato post', () => qa.assertContract('post', pm.response.json()));",
+                  "pm.test('US1-S01 devuelve el post creado', () => pm.expect(pm.response.json()).to.eql(JSON.parse(pm.variables.get('postJson'))));",
+                  "",
+                  "// Limpieza: borra el post de la precondición (204, o 404 si el test ya lo borró).",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.get('baseUrl') + '/api/posts/' + pm.variables.get('postId'),",
+                  "  method: 'DELETE',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token') },",
+                  "}, (err, res) => {",
+                  "  if (err || ![204, 404].includes(res.code)) console.warn('No se pudo borrar el post ' + pm.variables.get('postId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US1-S02 crear un post devuelve 201 con los datos enviados",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "posts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"title\": \"qa-kit {{$timestamp}}-{{$randomInt}}\",\n  \"body\": \"post de prueba del kit\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const enviado = JSON.parse(pm.request.body.raw);",
+                  "pm.test('US1-S02 responde 201', () => pm.response.to.have.status(201));",
+                  "pm.test('US1-S02 cumple el contrato post', () => qa.assertContract('post', pm.response.json()));",
+                  "pm.test('US1-S02 devuelve los datos enviados', () => pm.expect(pm.response.json()).to.include(enviado));",
+                  "if (pm.response.code === 201) pm.variables.set('postId', pm.response.json().id);",
+                  "",
+                  "// Limpieza: borra el post de la precondición (204, o 404 si el test ya lo borró).",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.get('baseUrl') + '/api/posts/' + pm.variables.get('postId'),",
+                  "  method: 'DELETE',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token') },",
+                  "}, (err, res) => {",
+                  "  if (err || ![204, 404].includes(res.code)) console.warn('No se pudo borrar el post ' + pm.variables.get('postId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US1-S05 crear un post sin token devuelve 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "posts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"title\": \"qa-kit sin token\",\n  \"body\": \"no se debe crear\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('US1-S05 responde 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US1-S09 crear un post con un token inválido devuelve 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "posts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"title\": \"qa-kit token inválido\",\n  \"body\": \"no se debe crear\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenInvalido}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('US1-S09 responde 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "US2 · Acceso con usuario y clave",
+      "item": [
+        {
+          "name": "US2-S01 ingresar con credenciales válidas devuelve un token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{qaUser}}\",\n  \"password\": \"{{qaPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('US2-S01 responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('US2-S01 devuelve un token', () => pm.expect(pm.response.json().token).to.match(/^\\S{16,}$/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US2-S02 ingresar con una clave incorrecta devuelve 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{qaUser}}\",\n  \"password\": \"clave-incorrecta\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('US2-S02 responde 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US2-S06 ingresar sin clave devuelve 400 con el formato de error",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{qaUser}}\",\n  \"password\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('US2-S06 sin clave responde 400', () => pm.response.to.have.status(400));",
+                  "pm.test('US2-S06 sin clave cumple el contrato error', () => qa.assertContract('error', pm.response.json()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US2-S06 ingresar sin usuario devuelve 400 con el formato de error",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"\",\n  \"password\": \"una-clave\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('US2-S06 sin usuario responde 400', () => pm.response.to.have.status(400));",
+                  "pm.test('US2-S06 sin usuario cumple el contrato error', () => qa.assertContract('error', pm.response.json()));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "US3 · Gestión de posts por API",
+      "item": [
+        {
+          "name": "US3-S01 consultar un post que no existe devuelve 404 con el formato de error",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts/999999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "posts",
+                "999999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('US3-S01 responde 404', () => pm.response.to.have.status(404));",
+                  "pm.test('US3-S01 cumple el contrato error', () => qa.assertContract('error', pm.response.json()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US3-S02 listar los posts incluye el creado y cada uno cumple el contrato",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "posts"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Precondición: un post propio, con datos únicos, creado por API (se borra al final del test).",
+                  "const suffix = Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 8);",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.get('baseUrl') + '/api/posts',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pm.collectionVariables.get('token') },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ userId: 1, title: 'qa-kit ' + suffix, body: 'post de prueba del kit' }) },",
+                  "}, (err, res) => {",
+                  "  if (err || res.code !== 201) throw new Error('precondición: no se pudo crear el post de prueba (' + (err || res.code) + ')');",
+                  "  pm.variables.set('postId', res.json().id);",
+                  "  pm.variables.set('postJson', JSON.stringify(res.json()));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('US3-S02 responde 200', () => pm.response.to.have.status(200));",
+                  "const lista = pm.response.json();",
+                  "pm.test('US3-S02 devuelve una lista', () => pm.expect(lista).to.be.an('array'));",
+                  "pm.test('US3-S02 cada post cumple el contrato post', () => lista.forEach((post) => qa.assertContract('post', post)));",
+                  "pm.test('US3-S02 la lista incluye el post creado', () => pm.expect(lista).to.deep.include(JSON.parse(pm.variables.get('postJson'))));",
+                  "",
+                  "// Limpieza: borra el post de la precondición (204, o 404 si el test ya lo borró).",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.get('baseUrl') + '/api/posts/' + pm.variables.get('postId'),",
+                  "  method: 'DELETE',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token') },",
+                  "}, (err, res) => {",
+                  "  if (err || ![204, 404].includes(res.code)) console.warn('No se pudo borrar el post ' + pm.variables.get('postId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US3-S03 borrar un post devuelve 204 y después ya no existe",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts/{{postId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "posts",
+                "{{postId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Precondición: un post propio, con datos únicos, creado por API (se borra al final del test).",
+                  "const suffix = Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 8);",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.get('baseUrl') + '/api/posts',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pm.collectionVariables.get('token') },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ userId: 1, title: 'qa-kit ' + suffix, body: 'post de prueba del kit' }) },",
+                  "}, (err, res) => {",
+                  "  if (err || res.code !== 201) throw new Error('precondición: no se pudo crear el post de prueba (' + (err || res.code) + ')');",
+                  "  pm.variables.set('postId', res.json().id);",
+                  "  pm.variables.set('postJson', JSON.stringify(res.json()));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('US3-S03 responde 204', () => pm.response.to.have.status(204));",
+                  "// La limpieza va después de la consulta, para que no compitan.",
+                  "pm.sendRequest(pm.variables.get('baseUrl') + '/api/posts/' + pm.variables.get('postId'), (err, res) => {",
+                  "  pm.test('US3-S03 después de borrarlo, consultarlo da 404', () => pm.expect(res && res.code).to.equal(404));",
+                  "",
+                  "// Limpieza: borra el post de la precondición (204, o 404 si el test ya lo borró).",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.get('baseUrl') + '/api/posts/' + pm.variables.get('postId'),",
+                  "  method: 'DELETE',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token') },",
+                  "}, (err, res) => {",
+                  "  if (err || ![204, 404].includes(res.code)) console.warn('No se pudo borrar el post ' + pm.variables.get('postId'));",
+                  "});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US3-S04 borrar un post sin token devuelve 401 y el post sigue existiendo",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts/{{postId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "posts",
+                "{{postId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Precondición: un post propio, con datos únicos, creado por API (se borra al final del test).",
+                  "const suffix = Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 8);",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.get('baseUrl') + '/api/posts',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pm.collectionVariables.get('token') },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ userId: 1, title: 'qa-kit ' + suffix, body: 'post de prueba del kit' }) },",
+                  "}, (err, res) => {",
+                  "  if (err || res.code !== 201) throw new Error('precondición: no se pudo crear el post de prueba (' + (err || res.code) + ')');",
+                  "  pm.variables.set('postId', res.json().id);",
+                  "  pm.variables.set('postJson', JSON.stringify(res.json()));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('US3-S04 responde 401', () => pm.response.to.have.status(401));",
+                  "pm.test('US3-S04 cumple el contrato error', () => qa.assertContract('error', pm.response.json()));",
+                  "// La limpieza va después de la consulta, para que no compitan.",
+                  "pm.sendRequest(pm.variables.get('baseUrl') + '/api/posts/' + pm.variables.get('postId'), (err, res) => {",
+                  "  pm.test('US3-S04 el post sigue existiendo', () => pm.expect(res && res.code).to.equal(200));",
+                  "",
+                  "// Limpieza: borra el post de la precondición (204, o 404 si el test ya lo borró).",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.get('baseUrl') + '/api/posts/' + pm.variables.get('postId'),",
+                  "  method: 'DELETE',",
+                  "  header: { Authorization: 'Bearer ' + pm.collectionVariables.get('token') },",
+                  "}, (err, res) => {",
+                  "  if (err || ![204, 404].includes(res.code)) console.warn('No se pudo borrar el post ' + pm.variables.get('postId'));",
+                  "});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US3-S05 borrar un post que no existe devuelve 404",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts/999999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "posts",
+                "999999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('US3-S05 responde 404', () => pm.response.to.have.status(404));",
+                  "pm.test('US3-S05 cumple el contrato error', () => qa.assertContract('error', pm.response.json()));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

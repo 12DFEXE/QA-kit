@@ -1,0 +1,63 @@
+# US1 · Demo de posts y elementos — Pedidos de API para la prueba manual
+#
+# Se usa con la extensión REST Client de VS Code (humao.rest-client): "Send Request" arriba de cada pedido.
+# - Un pedido por caso de API, con el ID al principio del título (###). check valida que el ID exista en 02-casos.md.
+# - La URL y las credenciales salen del .env de ESTA carpeta (copiá .env.example): API_BASE_URL, QA_USER y QA_PASSWORD.
+#   El .env no se sube a git. Nunca escribas una clave o un token en este archivo: check lo marca (M030).
+# - La respuesta se guarda en evidencia/ (en la respuesta: "Save Response") y el resultado se anota en 03-ejecucion.md.
+# - Contra la demo-app del kit: node automation/soporte/demo-app/server.js (con QA_USER y QA_PASSWORD definidos).
+
+@baseUrl = {{$dotenv API_BASE_URL}}
+@tokenInvalido = no-lo-emitio-el-servidor
+
+### Login: el token queda disponible como {{login.response.body.token}}
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{$dotenv QA_USER}}",
+  "password": "{{$dotenv QA_PASSWORD}}"
+}
+
+### US1-S01 Obtener un post existente devuelve el recurso completo
+# Esperado: 200 con id, userId, title y body (la demo-app arranca con el post 1).
+GET {{baseUrl}}/api/posts/1
+
+### US1-S02 Crear un post devuelve 201 con los datos enviados
+# Esperado: 201 con los datos enviados y un id nuevo. Después, borralo con el pedido de limpieza.
+# @name crear
+POST {{baseUrl}}/api/posts
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+  "userId": 1,
+  "title": "prueba manual {{$timestamp}}",
+  "body": "creado desde 07-api.http"
+}
+
+### Limpieza de US1-S02: borrar el post creado (204)
+DELETE {{baseUrl}}/api/posts/{{crear.response.body.id}}
+Authorization: Bearer {{login.response.body.token}}
+
+### US1-S05 Crear un post sin token devuelve 401
+POST {{baseUrl}}/api/posts
+Content-Type: application/json
+
+{
+  "userId": 1,
+  "title": "no se debe crear",
+  "body": "sin token"
+}
+
+### US1-S09 Crear un post con un token inválido devuelve 401
+POST {{baseUrl}}/api/posts
+Authorization: Bearer {{tokenInvalido}}
+Content-Type: application/json
+
+{
+  "userId": 1,
+  "title": "no se debe crear",
+  "body": "token inválido"
+}

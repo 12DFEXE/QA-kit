@@ -358,11 +358,16 @@ def impact_areas(strategy: Path) -> list[dict[str, str]]:
 
 # --------------------------------------------------------------------------- verify
 
+def is_test_file(p: Path) -> bool:
+    """Código de tests, o una colección de Postman (el ID va en el nombre de cada pedido)."""
+    return p.suffix in CODE_EXT or p.name.endswith(".postman_collection.json")
+
+
 def scan_tests(paths: list[Path]) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for base in paths:
         files = [base] if base.is_file() else (
-            p for p in base.rglob("*") if p.is_file() and p.suffix in CODE_EXT and not (set(p.parts) & SKIP_DIRS)
+            p for p in base.rglob("*") if p.is_file() and is_test_file(p) and not (set(p.parts) & SKIP_DIRS)
         )
         for f in files:
             try:
@@ -658,6 +663,7 @@ STACK_PRESETS: dict[str, dict] = {
                                   "resultados": ["target/surefire-reports/TEST-*.xml"], "comandos": ["./mvnw test"]},
     "funcional/python-pytest": {"carpetas": {"api": "tests/api", "e2e": "tests/e2e"}, "resultados": ["reports/junit.xml"],
                       "comandos": ["uv run pytest"]},
+    "funcional/postman-newman": {"carpetas": {"api": "collection"}, "resultados": ["reports/junit.xml"], "comandos": ["npm test"]},
     # mobile va por etiqueta: sus escenarios son e2e, pero con @mobile van a este proyecto y no al de la web
     "funcional/mobile-appium": {"etiquetas": {"mobile": "tests/e2e"}, "resultados": ["reports/junit.xml"],
                                 "comandos": ["bash ci/run-android.sh"]},

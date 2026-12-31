@@ -41,6 +41,11 @@ from pathlib import Path
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 DEFAULT_ROOT = Path(__file__).resolve().parents[1] / "historias"
 FILES = ("01-analisis.md", "02-casos.md", "03-ejecucion.md", "04-bugs.md", "05-reporte.md", "06-exploratoria.md")
+# Pedidos de API para probar a mano (opcionales): REST Client (.http) o una colección exportada de Postman.
+API_HTTP = "07-api.http"
+POSTMAN_COLLECTION_SUFFIX = ".postman_collection.json"
+POSTMAN_ENV_SUFFIX = ".postman_environment.json"
+SECRET_KEY = re.compile(r"(?i)(clave|contraseña|contrasena|password|passwd|pwd|secret|secreto|token|api[_-]?key|access[_-]?key)")
 
 ID_RE = re.compile(r"^@?US(\d+)-S(\d{2,})$")
 US_RE = re.compile(r"^US(\d+)$", re.I)
@@ -65,7 +70,7 @@ DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$")
 NO_VALUE = ("", "-", "—", "n/a", "na")
 VERDICTS = ("NO APTO", "APTO CON RIESGOS", "APTO")  # de más estricto a más permisivo
 CLOSED_STATES = ("verificado", "cerrado")
-TEXT_EXT = {".md", ".txt", ".log", ".json", ".har", ".csv", ".xml", ".yml", ".yaml"}
+TEXT_EXT = {".md", ".txt", ".log", ".json", ".har", ".csv", ".xml", ".yml", ".yaml", ".http", ".rest"}
 SECRET_PATTERNS = (
     ("clave o token con valor", re.compile(
         r"(?i)\b(clave|contraseña|contrasena|password|passwd|pwd|secret|secreto|token|api[_-]?key|access[_-]?key)\b"
@@ -250,7 +255,30 @@ def cmd_new(us: str, title: str, root: Path, features: Path | None, force: bool)
         for k, v in values.items():
             text = text.replace(k, v)
         (target / name).write_text(text, encoding="utf-8")
+
+    api_cases = [c for c in cases if canon_layer(c["capa"]) == "api"] if features else None
+    if api_cases is None or api_cases:
+        (target / API_HTTP).write_text(api_http(us, title, api_cases), encoding="utf-8")
+        (target / ".env.example").write_text(
+            "# Copiar a .env en esta carpeta y completar (el .env no se sube a git). Lo lee 07-api.http.\n"
+            "API_BASE_URL=http://localhost:3000\nQA_USER=\nQA_PASSWORD=\n", encoding="utf-8")
     return target
+
+
+def api_http(us: str, title: str, cases: list[dict[str, str]] | None) -> str:
+    """07-api.http: login y un pedido por caso de API, con el ID al principio del título (###)."""
+    text = (TEMPLATES / API_HTTP).read_text(encoding="utf-8").replace("{{US}}", us).replace("{{TITULO}}", title)
+    if cases is None:
+        cases = [{"id": f"{us}-S01", "caso": "<qué se prueba>", "pasos": "<paso>", "esperado": "<resultado observable>"}]
+    blocks = []
+    for c in cases:
+        steps = re.sub(r"\s*<br>\s*", " · ", c.get("pasos", "")).strip()
+        expected = re.sub(r"\s*<br>\s*", " · ", c.get("esperado", "")).strip()
+        blocks.append(f"### {c['id']} {c['caso']}\n"
+                      + (f"# Pasos: {steps}\n" if steps else "")
+                      + (f"# Esperado: {expected}\n" if expected else "")
+                      + "GET {{baseUrl}}/<ruta>\nAuthorization: Bearer {{login.response.body.token}}\n")
+    return text.replace("{{PEDIDOS}}", "\n".join(blocks))
 
 
 # --------------------------------------------------------------------------- check
@@ -419,7 +447,88 @@ def cmd_check(folder: Path) -> list[Issue]:
 
     issues += exploratory_issues(folder, bug_ids)
     issues += secret_issues(folder)
+    issues += api_request_issues(folder, set(known))
     issues += verdict_issues(folder)
+    return issues
+
+
+def api_request_ids(folder: Path) -> list[tuple[str, str]]:
+    """(ID, ubicación) de cada pedido de 07-api.http y de las colecciones de Postman de la carpeta."""
+    found: list[tuple[str, str]] = []
+    http = folder / API_HTTP
+    if http.exists():
+        for n, line in enumerate(http.read_text(encoding="utf-8", errors="ignore").splitlines(), start=1):
+            if line.startswith("###") and "<" not in line:  # los pedidos de plantilla (<...>) no cuentan
+                m = re.match(r"###\s*(US\d+-S\d{2,})\b", line)
+                if m:
+                    found.append((norm_id(m.group(1)) or m.group(1), f"{API_HTTP}:{n}"))
+    for f in sorted(folder.glob("*" + POSTMAN_COLLECTION_SUFFIX)):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        def walk(items, trail):
+            for it in items or []:
+                name = str(it.get("name", ""))
+                if "item" in it:
+                    walk(it["item"], trail + [name])
+                    continue
+                m = re.match(r"\s*(US\d+-S\d{2,})\b", name)
+                if m:
+                    found.append((norm_id(m.group(1)) or m.group(1), f"{f.name}: {' / '.join(trail + [name])}"))
+        walk(data.get("item"), [])
+    return found
+
+
+def _json_strings(node, path=""):
+    """Todos los textos de un JSON, con su ruta (para revisar bodies y scripts de Postman ya decodificados)."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield from _json_strings(v, f"{path}/{k}")
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _json_strings(v, f"{path}/{i}")
+    elif isinstance(node, str):
+        yield path, node
+
+
+def postman_secret_issues(f: Path, rel: str, data) -> list[Issue]:
+    """Credenciales en una colección: valores de variables, auth o headers con nombre de secreto, y textos (bodies, scripts)."""
+    issues: list[Issue] = []
+    def visit(node, path=""):
+        if isinstance(node, dict):
+            key, value = str(node.get("key", "")), node.get("value")
+            if SECRET_KEY.search(key) and isinstance(value, str) and value.strip() and not value.strip().startswith("{{"):
+                issues.append(Issue("error", "M030", f"Posible credencial ({key} con valor) escrita en {rel}: usá una variable {{{{...}}}} del entorno de Postman.", f"{rel}: {path or '/'}"))
+            for k, v in node.items():
+                visit(v, f"{path}/{k}")
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                visit(v, f"{path}/{i}")
+    visit(data)
+    for path, text in _json_strings(data):
+        for line in text.splitlines():
+            hit = next((kind for kind, rx in SECRET_PATTERNS
+                        if (m := rx.search(line)) and not (kind == "clave o token con valor" and ENV_REF.match(m.group(2)))), None)
+            if hit:
+                issues.append(Issue("error", "M030", f"Posible credencial ({hit}) escrita en {rel}: usá una variable {{{{...}}}} del entorno de Postman.", f"{rel}: {path}"))
+                break
+    return issues
+
+
+def api_request_issues(folder: Path, case_ids: set[str]) -> list[Issue]:
+    """07-api.http y colecciones de Postman: IDs que existan en 02-casos.md, JSON válido y sin entornos guardados."""
+    issues: list[Issue] = []
+    for f in sorted(folder.glob("*" + POSTMAN_ENV_SUFFIX)):
+        issues.append(Issue("error", "M071", f"{f.name} es un entorno de Postman (tiene la URL y el token o la clave): no va en la carpeta de la historia. Guardalo fuera del repo.", f.name))
+    for f in sorted(folder.glob("*" + POSTMAN_COLLECTION_SUFFIX)):
+        try:
+            json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            issues.append(Issue("error", "M072", f"{f.name} no es un JSON válido ({e}). Volvé a exportar la colección desde Postman.", f.name))
+    for sid, where in api_request_ids(folder):
+        if sid not in case_ids:
+            issues.append(Issue("error", "M070", f"El pedido de {sid} no corresponde a ningún caso de 02-casos.md.", where))
     return issues
 
 
@@ -430,9 +539,16 @@ def secret_issues(folder: Path) -> list[Issue]:
         if not f.is_file() or f.suffix.lower() not in TEXT_EXT:
             continue
         try:
-            lines = f.read_text(encoding="utf-8", errors="ignore").splitlines()
+            raw_text = f.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
+        if f.name.endswith((POSTMAN_COLLECTION_SUFFIX, POSTMAN_ENV_SUFFIX)):
+            try:
+                issues += postman_secret_issues(f, f.relative_to(folder).as_posix(), json.loads(raw_text))
+                continue
+            except ValueError:
+                pass  # JSON inválido: M072; se revisa como texto
+        lines = raw_text.splitlines()
         for n, line in enumerate(lines, start=1):
             for kind, rx in SECRET_PATTERNS:
                 m = rx.search(line)

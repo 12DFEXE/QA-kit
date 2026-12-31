@@ -1,0 +1,22 @@
+# {{US}} · {{TITULO}} — Pedidos de API para la prueba manual
+#
+# Se usa con la extensión REST Client de VS Code (humao.rest-client): "Send Request" arriba de cada pedido.
+# - Un pedido por caso de API, con el ID al principio del título (###). check valida que el ID exista en 02-casos.md.
+# - La URL y las credenciales salen del .env de ESTA carpeta (copiá .env.example): API_BASE_URL, QA_USER y QA_PASSWORD.
+#   El .env no se sube a git. Nunca escribas una clave o un token en este archivo: check lo marca (M030).
+# - La respuesta se guarda en evidencia/ (en la respuesta: "Save Response") y el resultado se anota en 03-ejecucion.md.
+# - Con Postman: exportá la colección como 07-api.postman_collection.json (sin el entorno, que tiene el token).
+
+@baseUrl = {{$dotenv API_BASE_URL}}
+
+### Login: el token queda disponible como {{login.response.body.token}} (ajustá la ruta y el campo a tu API)
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{$dotenv QA_USER}}",
+  "password": "{{$dotenv QA_PASSWORD}}"
+}
+
+{{PEDIDOS}}
